@@ -3,6 +3,7 @@ package it.sveglialoop.alarm
 import android.content.Context
 import it.sveglialoop.calendar.CalendarSync
 import it.sveglialoop.data.AlarmRepository
+import it.sveglialoop.location.GeofenceManager
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
 import it.sveglialoop.model.Recurrence
@@ -29,7 +30,7 @@ object AlarmActions {
         val old = alarm.id.takeIf { it != 0 }?.let { AlarmRepository.get(it) }
         old?.calendarEventId?.let { CalendarSync.delete(context, it) }
         alarm = alarm.copy(calendarEventId = null)
-        if (alarm.syncCalendar && alarm.enabled) {
+        if (alarm.syncCalendar && alarm.enabled && alarm.type != AlarmType.LOCATION) {
             val calId = alarm.calendarId ?: CalendarSync.calendars(context).firstOrNull()?.id
             if (calId != null) {
                 alarm = alarm.copy(calendarId = calId, calendarEventId = CalendarSync.insert(context, alarm, calId))
@@ -37,6 +38,7 @@ object AlarmActions {
         }
         val saved = AlarmRepository.upsert(alarm)
         AlarmScheduler.schedule(context, saved)
+        syncGeofence(context, saved)
         return saved
     }
 
@@ -50,6 +52,7 @@ object AlarmActions {
         AlarmRepository.init(context)
         val alarm = AlarmRepository.get(id) ?: return
         AlarmScheduler.cancel(context, id)
+        GeofenceManager.remove(context, id)
         alarm.calendarEventId?.let { CalendarSync.delete(context, it) }
         AlarmRepository.delete(id)
     }
@@ -60,9 +63,12 @@ object AlarmActions {
         val alarm = AlarmRepository.get(id) ?: return
         val now = System.currentTimeMillis()
         var updated = alarm.copy(snoozeUntil = alarm.snoozeUntil?.takeIf { it > now })
-        if (Recurrence.nextTrigger(updated, now) == null) updated = updated.copy(enabled = false)
+        val keep = if (alarm.type == AlarmType.LOCATION) alarm.locationRepeat || updated.snoozeUntil != null
+        else Recurrence.nextTrigger(updated, now) != null
+        if (!keep) updated = updated.copy(enabled = false)
         AlarmRepository.upsert(updated)
         AlarmScheduler.schedule(context, updated)
+        if (alarm.type == AlarmType.LOCATION && !alarm.locationRepeat) GeofenceManager.remove(context, id)
     }
 
     /** "Riaziona domani": suona di nuovo domani alla stessa ora. Ritorna l'istante programmato. */
@@ -77,12 +83,20 @@ object AlarmActions {
         return AlarmScheduler.schedule(context, updated)
     }
 
+    private fun syncGeofence(context: Context, alarm: Alarm) {
+        if (alarm.type == AlarmType.LOCATION && alarm.enabled) GeofenceManager.register(context, alarm)
+        else GeofenceManager.remove(context, alarm.id)
+    }
+
     /** Dopo riavvio, cambio ora o aggiornamento dell'app. */
     fun rescheduleAll(context: Context) {
         AlarmRepository.init(context)
         val now = System.currentTimeMillis()
         AlarmRepository.all().forEach { alarm ->
-            if (alarm.enabled && Recurrence.nextTrigger(alarm, now) == null) {
+            if (alarm.type == AlarmType.LOCATION) {
+                AlarmScheduler.schedule(context, alarm)
+                syncGeofence(context, alarm)
+            } else if (alarm.enabled && Recurrence.nextTrigger(alarm, now) == null) {
                 AlarmRepository.upsert(alarm.copy(enabled = false, snoozeUntil = null))
             } else {
                 AlarmScheduler.schedule(context, alarm)

@@ -25,6 +25,7 @@ import android.util.Log
 import it.sveglialoop.R
 import it.sveglialoop.data.AlarmRepository
 import it.sveglialoop.model.Alarm
+import it.sveglialoop.model.AlarmType
 import it.sveglialoop.model.Describe
 import it.sveglialoop.ui.RingActivity
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,7 +102,19 @@ class AlarmService : Service() {
         val at = intent.getLongExtra(AlarmScheduler.EXTRA_AT, System.currentTimeMillis())
         val alarm = AlarmRepository.get(id) ?: Alarm(id = id, label = "Sveglia")
 
-        val ring = Ringing(id, at, alarm.label.ifBlank { "Sveglia" }, Describe.time(alarm), alarm.notes.trim(), alarm.waEnabled)
+        val isPlace = alarm.type == AlarmType.LOCATION
+        val nowTime = java.time.LocalTime.now()
+        val ring = Ringing(
+            alarmId = id,
+            triggerAt = at,
+            label = alarm.label.ifBlank { if (isPlace) "Sei arrivato" else "Sveglia" },
+            time = if (isPlace) "%02d:%02d".format(nowTime.hour, nowTime.minute) else Describe.time(alarm),
+            notes = listOfNotNull(
+                if (isPlace) "📍 Entro ${Describe.radius(alarm.radiusMeters)} da ${alarm.placeName ?: "luogo"}" else null,
+                alarm.notes.trim().takeIf { it.isNotEmpty() },
+            ).joinToString("\n"),
+            whatsApp = alarm.waEnabled,
+        )
         _ringing.value = ring
         ensureChannel(this)
         val notification = buildNotification(ring)

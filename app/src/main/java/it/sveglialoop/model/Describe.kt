@@ -26,5 +26,14 @@ object Describe {
             val from = alarm.date?.let { " (dal ${it.format(dateFmt)})" } ?: ""
             "$every il giorno ${alarm.dayOfMonth}$from"
         }
+        AlarmType.LOCATION -> {
+            val place = alarm.placeName ?: "luogo non scelto"
+            val mode = if (alarm.locationRepeat) "ogni volta" else "solo la prima volta"
+            "Entro ${radius(alarm.radiusMeters)} da $place · $mode"
+        }
     }
+
+    fun radius(meters: Int): String =
+        if (meters < 1000) "$meters m"
+        else (meters / 1000.0).let { km -> if (km % 1.0 == 0.0) "${km.toInt()} km" else "%.1f km".format(loc, km) }
 }

@@ -143,8 +143,8 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
             Modifier.padding(padding).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Orario
-            TextButton(
+            // Orario (le sveglie a luogo non hanno orario)
+            if (draft.type != AlarmType.LOCATION) TextButton(
                 onClick = {
                     TimePickerDialog(context, { _, h, m -> draft = draft.copy(hour = h, minute = m) }, draft.hour, draft.minute, true).show()
                 },
@@ -160,21 +160,28 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
             )
 
             // Tipo
-            val types = listOf(AlarmType.CLASSIC to "Classica", AlarmType.DATE to "Data", AlarmType.MONTHLY to "Ogni N mesi")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                types.forEachIndexed { i, (type, name) ->
-                    SegmentedButton(
+            val types = listOf(
+                AlarmType.CLASSIC to "Classica",
+                AlarmType.DATE to "Data e ora",
+                AlarmType.MONTHLY to "Ogni N mesi",
+                AlarmType.LOCATION to "📍 Luogo",
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                types.forEach { (type, name) ->
+                    FilterChip(
                         selected = draft.type == type,
                         onClick = {
                             draft = draft.copy(
                                 type = type,
-                                date = if (type == AlarmType.CLASSIC) null else draft.date ?: LocalDate.now(),
+                                date = if (type == AlarmType.CLASSIC || type == AlarmType.LOCATION) null
+                                else draft.date ?: LocalDate.now(),
+                                syncCalendar = draft.syncCalendar && type != AlarmType.LOCATION,
                                 dayOfMonth = if (type == AlarmType.MONTHLY && initial.type != AlarmType.MONTHLY)
                                     (draft.date ?: LocalDate.now()).dayOfMonth else draft.dayOfMonth,
                             )
                         },
-                        shape = SegmentedButtonDefaults.itemShape(i, types.size),
-                    ) { Text(name) }
+                        label = { Text(name) },
+                    )
                 }
             }
 
@@ -213,6 +220,8 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
                         )
                     }
                 }
+
+                AlarmType.LOCATION -> LocationSection(draft) { draft = it }
             }
 
             // Anteprima prossime sveglie
@@ -296,8 +305,8 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
 
             HorizontalDivider()
 
-            // Google Calendar
-            SwitchRow("Aggiungi a Google Calendar", draft.syncCalendar) { on ->
+            // Google Calendar (non per le sveglie a luogo: non hanno un orario)
+            if (draft.type != AlarmType.LOCATION) SwitchRow("Aggiungi a Google Calendar", draft.syncCalendar) { on ->
                 if (!on) draft = draft.copy(syncCalendar = false)
                 else if (CalendarSync.hasPermission(context)) {
                     calendars = CalendarSync.calendars(context)
@@ -306,7 +315,7 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
                     calendarPermission.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                 }
             }
-            if (draft.syncCalendar) {
+            if (draft.syncCalendar && draft.type != AlarmType.LOCATION) {
                 if (calendars.isEmpty()) {
                     Text(
                         "Nessun calendario trovato. Aggiungi il tuo account Google nelle impostazioni del telefono.",
@@ -349,6 +358,7 @@ private fun validate(a: Alarm): String? = when (a.type) {
         else null
     AlarmType.MONTHLY -> if (a.date == null) "Scegli la data di inizio." else null
     AlarmType.CLASSIC -> null
+    AlarmType.LOCATION -> if (a.lat == null || a.lng == null) "Scegli il luogo: cerca un indirizzo o usa la tua posizione." else null
 }
 
 private fun displayName(context: Context, uri: Uri): String =

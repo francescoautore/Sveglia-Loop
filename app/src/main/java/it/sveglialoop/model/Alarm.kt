@@ -12,6 +12,9 @@ enum class AlarmType {
 
     /** A partire da una data, ogni N mesi in un giorno specifico del mese. */
     MONTHLY,
+
+    /** Suona quando entri nel raggio di un luogo (una volta o ogni volta). */
+    LOCATION,
 }
 
 data class Alarm(
@@ -47,7 +50,16 @@ data class Alarm(
     val calendarEventId: Long? = null,
     /** Suono extra programmato con "Riaziona domani" (epoch millis). */
     val snoozeUntil: Long? = null,
+    /** LOCATION: centro della zona. */
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val placeName: String? = null,
+    val radiusMeters: Int = 1000,
+    /** LOCATION: true = ogni volta che entri, false = solo la prima volta. */
+    val locationRepeat: Boolean = true,
+    val lastLocationFire: Long? = null,
 ) {
     val isRepeating: Boolean
-        get() = (type == AlarmType.CLASSIC && days.isNotEmpty()) || type == AlarmType.MONTHLY
+        get() = (type == AlarmType.CLASSIC && days.isNotEmpty()) || type == AlarmType.MONTHLY ||
+            (type == AlarmType.LOCATION && locationRepeat)
 }

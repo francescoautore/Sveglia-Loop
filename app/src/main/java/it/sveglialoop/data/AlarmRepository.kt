@@ -83,6 +83,12 @@ object AlarmRepository {
         put("calendarId", calendarId)
         put("calendarEventId", calendarEventId)
         put("snoozeUntil", snoozeUntil)
+        put("lat", lat)
+        put("lng", lng)
+        put("placeName", placeName)
+        put("radiusMeters", radiusMeters)
+        put("locationRepeat", locationRepeat)
+        put("lastLocationFire", lastLocationFire)
     }
 
     private fun JSONObject.optStringOrNull(key: String) = if (isNull(key)) null else optString(key)
@@ -114,6 +120,12 @@ object AlarmRepository {
             calendarId = optLongOrNull("calendarId"),
             calendarEventId = optLongOrNull("calendarEventId"),
             snoozeUntil = optLongOrNull("snoozeUntil"),
+            lat = if (isNull("lat")) null else optDouble("lat"),
+            lng = if (isNull("lng")) null else optDouble("lng"),
+            placeName = optStringOrNull("placeName"),
+            radiusMeters = optInt("radiusMeters", 1000),
+            locationRepeat = optBoolean("locationRepeat", true),
+            lastLocationFire = optLongOrNull("lastLocationFire"),
         )
     }
 }

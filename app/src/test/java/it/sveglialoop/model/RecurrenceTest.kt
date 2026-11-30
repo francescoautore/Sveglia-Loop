@@ -98,4 +98,16 @@ class RecurrenceTest {
         val a = Alarm(days = setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY))
         assertEquals("FREQ=WEEKLY;BYDAY=MO,FR", Recurrence.rrule(a))
     }
+
+    @Test
+    fun locationAlarmHasNoTimeTriggerButSnoozeWorks() {
+        val a = Alarm(type = AlarmType.LOCATION, lat = 45.46, lng = 9.19, radiusMeters = 2000)
+        val now = millis(LocalDateTime.of(2026, 11, 30, 8, 0))
+        assertNull(Recurrence.nextTrigger(a, now, zone))
+        assertEquals(now + 1000, Recurrence.nextTrigger(a.copy(snoozeUntil = now + 1000), now, zone))
+        assertNull(Recurrence.rrule(a))
+        assertEquals("2 km", Describe.radius(2000))
+        assertEquals("1,5 km", Describe.radius(1500))
+        assertEquals("500 m", Describe.radius(500))
+    }
 }

@@ -38,6 +38,8 @@ object Recurrence {
                 val start = alarm.date ?: return null
                 nextMonthly(start, alarm.intervalMonths, alarm.dayOfMonth, time, after)
             }
+
+            AlarmType.LOCATION -> null // suona quando entri nella zona, non a un orario
         }
     }
 
@@ -82,6 +84,7 @@ object Recurrence {
         when (alarm.type) {
             AlarmType.MONTHLY -> alarm.date?.let { nextRuleOccurrence(alarm, it.atStartOfDay().minusSeconds(1)) }
             AlarmType.DATE -> alarm.date?.atTime(alarm.hour, alarm.minute)
+            AlarmType.LOCATION -> null
             AlarmType.CLASSIC ->
                 if (alarm.days.isEmpty()) alarm.date?.atTime(alarm.hour, alarm.minute)
                 else nextRuleOccurrence(alarm, now)

@@ -65,7 +65,9 @@ import it.sveglialoop.alarm.AlarmActions
 import it.sveglialoop.alarm.AlarmScheduler
 import it.sveglialoop.alarm.AlarmService
 import it.sveglialoop.data.AlarmRepository
+import it.sveglialoop.location.GeofenceManager
 import it.sveglialoop.model.Alarm
+import it.sveglialoop.model.AlarmType
 import it.sveglialoop.model.Describe
 import it.sveglialoop.model.Recurrence
 import java.time.Instant
@@ -127,7 +129,9 @@ private fun AlarmListScreen(onEdit: (Int) -> Unit) {
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "perm-$resumeTick") { PermissionBanners() }
+            item(key = "perm-$resumeTick") {
+                PermissionBanners(needsLocation = alarms.any { it.enabled && it.type == AlarmType.LOCATION })
+            }
             if (alarms.isEmpty()) {
                 item {
                     Text(
@@ -162,9 +166,16 @@ private fun AlarmListScreen(onEdit: (Int) -> Unit) {
 }
 
 @Composable
-private fun PermissionBanners() {
+private fun PermissionBanners(needsLocation: Boolean) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (needsLocation && !GeofenceManager.hasPermission(context)) {
+            Banner("Le sveglie a luogo non funzionano: consenti la posizione \"Consenti sempre\" in Autorizzazioni → Posizione.") {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                )
+            }
+        }
         if (!AlarmScheduler.canScheduleExact(context) && Build.VERSION.SDK_INT >= 31) {
             Banner("Consenti \"Sveglie e promemoria\" per far suonare le sveglie all'orario esatto.") {
                 context.startActivity(
@@ -215,7 +226,7 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    Describe.time(alarm),
+                    if (alarm.type == AlarmType.LOCATION) "📍 " + Describe.radius(alarm.radiusMeters) else Describe.time(alarm),
                     fontSize = 40.sp,
                     fontWeight = FontWeight.Light,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim),
@@ -224,6 +235,10 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                 Text(Describe.rule(alarm), style = MaterialTheme.typography.bodyMedium)
                 val status = when {
                     !alarm.enabled -> "Disattivata"
+                    alarm.type == AlarmType.LOCATION ->
+                        "Attiva: suona quando arrivi" + (next?.let {
+                            " · riazionata per " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(Describe.longFmt)
+                        } ?: "")
                     next == null -> "Scaduta: modifica la data"
                     else -> "Prossima: " + Instant.ofEpochMilli(next).atZone(ZoneId.systemDefault()).format(Describe.longFmt) +
                         if (alarm.snoozeUntil == next) " (riazionata)" else ""
