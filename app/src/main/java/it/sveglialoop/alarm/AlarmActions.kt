@@ -3,7 +3,6 @@ package it.sveglialoop.alarm
 import android.content.Context
 import it.sveglialoop.calendar.CalendarSync
 import it.sveglialoop.data.AlarmRepository
-import it.sveglialoop.location.DrivingDetector
 import it.sveglialoop.location.GeofenceManager
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
@@ -59,7 +58,6 @@ object AlarmActions {
         AlarmScheduler.cancelCheck(context, id)
         alarm.calendarEventId?.let { CalendarSync.delete(context, it) }
         AlarmRepository.delete(id)
-        if (alarm.type == AlarmType.LOCATION) DrivingDetector.sync(context)
     }
 
     /** Chiamato quando la sveglia suona: programma subito la prossima occorrenza. */
@@ -88,20 +86,12 @@ object AlarmActions {
         return AlarmScheduler.schedule(context, updated)
     }
 
-    /** Registra la zona (modo "appena arrivo") e/o programma i controlli (intervalli e navigatore). */
+    /** Registra la zona (modo "appena arrivo") e/o programma i controlli a intervalli. */
     fun syncLocation(context: Context, alarm: Alarm) {
         val active = alarm.type == AlarmType.LOCATION && alarm.enabled
         if (active && alarm.locCheck == LocCheck.GEOFENCE) GeofenceManager.register(context, alarm)
         else GeofenceManager.remove(context, alarm.id)
         if (active) AlarmScheduler.scheduleCheck(context, alarm) else AlarmScheduler.cancelCheck(context, alarm.id)
-        if (alarm.type == AlarmType.LOCATION) DrivingDetector.sync(context)
-    }
-
-    /** Sei salito o sceso dall'auto: anticipa o riporta alla normalità i controlli. */
-    fun onNavigationChanged(context: Context) {
-        AlarmRepository.init(context)
-        AlarmRepository.all().filter { it.type == AlarmType.LOCATION && it.enabled }
-            .forEach { AlarmScheduler.scheduleCheck(context, it) }
     }
 
     /** Dopo riavvio, cambio ora o aggiornamento dell'app. */

@@ -93,8 +93,6 @@ data class Alarm(
     val windowEnd: Int = 1440,
     /** INTERVAL: minuti tra un controllo e l'altro (0 = solo all'inizio della fascia). */
     val intervalMinutes: Int = 60,
-    /** Con il navigatore acceso controlla ogni 10 minuti. */
-    val navBoost: Boolean = true,
     /** Esito dell'ultimo controllo: eri nella zona? */
     val locInside: Boolean = false,
 ) {

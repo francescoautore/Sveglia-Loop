@@ -6,8 +6,6 @@ import java.time.LocalTime
 
 /** Calcolo di giorni, fascia oraria e controlli delle sveglie a luogo (logica pura, testabile). */
 object LocationSchedule {
-    const val NAV_INTERVAL_MIN = 10
-
     fun isAllDay(a: Alarm) = a.windowStart <= 0 && a.windowEnd >= 1440
 
     fun dayMatches(a: Alarm, d: LocalDate): Boolean = when (a.locDayRule) {
@@ -54,19 +52,6 @@ object LocationSchedule {
             d = d.plusDays(1)
         }
         return null
-    }
-
-    /** Controllo "rapido" con navigatore acceso: tra 10 minuti, se in quel momento la fascia è attiva. */
-    fun navCheck(a: Alarm, now: LocalDateTime): LocalDateTime? {
-        val t = now.plusMinutes(NAV_INTERVAL_MIN.toLong())
-        return t.takeIf { a.navBoost && isActive(a, it) }
-    }
-
-    /** Prossimo controllo considerando anche il navigatore. */
-    fun nextAnyCheck(a: Alarm, now: LocalDateTime, navigating: Boolean): LocalDateTime? {
-        val scheduled = nextCheck(a, now)
-        val nav = if (navigating) navCheck(a, now) else null
-        return listOfNotNull(scheduled, nav).minOrNull()
     }
 
     /** Il controllo all'orario [at] è il primo della giornata? */

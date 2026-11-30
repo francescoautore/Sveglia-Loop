@@ -15,8 +15,6 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
-    <uses-permission android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION" />
 
     <application
         android:allowBackup="true"
@@ -67,10 +65,6 @@
 
         <receiver
             android:name=".location.LocationCheckReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".location.DrivingReceiver"
             android:exported="false" />
 
         <receiver

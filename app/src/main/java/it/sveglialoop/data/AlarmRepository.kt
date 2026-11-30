@@ -97,7 +97,6 @@ object AlarmRepository {
         put("windowStart", windowStart)
         put("windowEnd", windowEnd)
         put("intervalMinutes", intervalMinutes)
-        put("navBoost", navBoost)
         put("locInside", locInside)
         put("lastLocationFire", lastLocationFire)
     }
@@ -143,7 +142,6 @@ object AlarmRepository {
             windowStart = optInt("windowStart", 0),
             windowEnd = optInt("windowEnd", 1440),
             intervalMinutes = optInt("intervalMinutes", 60),
-            navBoost = optBoolean("navBoost", true),
             locInside = optBoolean("locInside", false),
             lastLocationFire = optLongOrNull("lastLocationFire"),
         )

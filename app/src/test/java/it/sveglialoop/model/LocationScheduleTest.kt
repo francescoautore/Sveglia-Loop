@@ -45,17 +45,8 @@ class LocationScheduleTest {
     }
 
     @Test
-    fun navigatorChecksEveryTenMinutesInsideWindow() {
-        val now = LocalDateTime.of(2026, 11, 30, 9, 1)
-        assertEquals(now.plusMinutes(10), LocationSchedule.nextAnyCheck(base, now, navigating = true))
-        assertEquals(LocalDateTime.of(2026, 11, 30, 9, 30), LocationSchedule.nextAnyCheck(base, now, navigating = false))
-        // fuori fascia il navigatore non anticipa
-        val late = LocalDateTime.of(2026, 11, 30, 18, 0)
-        assertEquals(LocalDateTime.of(2026, 12, 1, 8, 0), LocationSchedule.nextAnyCheck(base, late, navigating = true))
-        // modalità "appena arrivo": solo controlli col navigatore
-        val geo = base.copy(locCheck = LocCheck.GEOFENCE)
-        assertNull(LocationSchedule.nextAnyCheck(geo, now, navigating = false))
-        assertEquals(now.plusMinutes(10), LocationSchedule.nextAnyCheck(geo, now, navigating = true))
+    fun geofenceModeHasNoScheduledChecks() {
+        assertNull(LocationSchedule.nextCheck(base.copy(locCheck = LocCheck.GEOFENCE), LocalDateTime.of(2026, 11, 30, 9, 1)))
     }
 
     @Test
