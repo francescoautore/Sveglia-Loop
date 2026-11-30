@@ -158,7 +158,7 @@ class AlarmService : Service() {
             .setContentIntent(full)
             .setFullScreenIntent(full, true)
             .addAction(Notification.Action.Builder(null, "Spegni", action(RingActionReceiver.ACTION_DISMISS, 1)).build())
-            .addAction(Notification.Action.Builder(null, "Riaziona domani", action(RingActionReceiver.ACTION_TOMORROW, 2)).build())
+            .addAction(Notification.Action.Builder(null, "Rinvia a domani", action(RingActionReceiver.ACTION_TOMORROW, 2)).build())
         if (ring.whatsApp) {
             val wa = PendingIntent.getActivity(
                 this, 3,

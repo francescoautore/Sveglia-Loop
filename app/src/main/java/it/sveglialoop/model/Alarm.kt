@@ -75,7 +75,7 @@ data class Alarm(
     val syncCalendar: Boolean = false,
     val calendarId: Long? = null,
     val calendarEventId: Long? = null,
-    /** Suono extra programmato con "Riaziona domani" (epoch millis). */
+    /** Suono extra programmato con "Rinvia a domani" (epoch millis). */
     val snoozeUntil: Long? = null,
     /** LOCATION: centro della zona. */
     val lat: Double? = null,

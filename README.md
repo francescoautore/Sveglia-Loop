@@ -17,7 +17,7 @@ Un'app sveglia per Android che si sincronizza con Google Calendar e programma sv
 - **Note**: informazioni extra che compaiono nell'evento di Google Calendar e sullo schermo quando la sveglia suona.
 - **WhatsApp**: quando suona, il pulsante *Spegni e invia WhatsApp* apre la chat con il messaggio già scritto: a un contatto (anche a te stesso) oppure a una chat o un gruppo che scegli al momento. Basta premere Invia: WhatsApp non permette alle app di inviare messaggi da sole.
 - **Più sveglie insieme**: ognuna si può attivare, disattivare, modificare o eliminare.
-- **Quando suona**: lo schermo si accende anche se il telefono è bloccato e hai due pulsanti, **Spegni** e **Riaziona domani** (suona di nuovo domani alla stessa ora). Gli stessi pulsanti ci sono anche nella notifica.
+- **Quando suona**: lo schermo si accende anche se il telefono è bloccato e hai due pulsanti, **Spegni** e **Rinvia a domani** (suona di nuovo domani alla stessa ora). Gli stessi pulsanti ci sono anche nella notifica.
 - Le sveglie restano programmate dopo un riavvio del telefono o un cambio di fuso orario.
 
 ## Installazione sul telefono

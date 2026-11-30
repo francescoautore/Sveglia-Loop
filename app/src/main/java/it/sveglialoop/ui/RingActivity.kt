@@ -31,6 +31,9 @@ import it.sveglialoop.alarm.AlarmService
 import it.sveglialoop.alarm.Ringing
 import it.sveglialoop.alarm.WhatsApp
 import it.sveglialoop.data.AlarmRepository
+import it.sveglialoop.model.Recurrence
+import java.time.Instant
+import java.time.ZoneId
 import it.sveglialoop.alarm.RingActionReceiver
 
 /** Schermata a tutto schermo (anche sopra il blocco schermo) mentre la sveglia suona. */
@@ -90,7 +93,11 @@ private fun RingScreen(ring: Ringing, onDismiss: () -> Unit, onTomorrow: () -> U
             }
             Spacer(Modifier.height(16.dp))
             OutlinedButton(onClick = onTomorrow, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                Text("Riaziona domani", fontSize = 20.sp)
+                Text(
+                    "Rinvia a domani alle " + Instant.ofEpochMilli(Recurrence.tomorrowSameTime(ring.triggerAt, System.currentTimeMillis()))
+                        .atZone(ZoneId.systemDefault()).let { "%02d:%02d".format(it.hour, it.minute) },
+                    fontSize = 20.sp,
+                )
             }
             if (ring.whatsApp) {
                 Spacer(Modifier.height(16.dp))

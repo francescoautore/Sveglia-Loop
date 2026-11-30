@@ -242,11 +242,11 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                             LocationSchedule.nextCheck(alarm, java.time.LocalDateTime.now())
                                 ?.let { "Prossimo controllo: " + it.format(Describe.longFmt) } ?: "Nessun controllo previsto"
                         } else "Attiva: suona quando arrivi") + (next?.let {
-                            " · riazionata per " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(Describe.longFmt)
+                            " · rinviata a " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(Describe.longFmt)
                         } ?: "")
                     next == null -> "Scaduta: modifica la data"
                     else -> "Prossima: " + Instant.ofEpochMilli(next).atZone(ZoneId.systemDefault()).format(Describe.longFmt) +
-                        if (alarm.snoozeUntil == next) " (riazionata)" else ""
+                        if (alarm.snoozeUntil == next) " (rinviata)" else ""
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 Row(verticalAlignment = Alignment.CenterVertically) {

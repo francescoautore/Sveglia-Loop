@@ -74,7 +74,7 @@ object AlarmActions {
         if (alarm.type == AlarmType.LOCATION && !updated.enabled) syncLocation(context, updated)
     }
 
-    /** "Riaziona domani": suona di nuovo domani alla stessa ora. Ritorna l'istante programmato. */
+    /** "Rinvia a domani": suona di nuovo domani alla stessa ora. Ritorna l'istante programmato. */
     fun ringAgainTomorrow(context: Context, id: Int, triggerAt: Long): Long? {
         AlarmRepository.init(context)
         val alarm = AlarmRepository.get(id) ?: return null

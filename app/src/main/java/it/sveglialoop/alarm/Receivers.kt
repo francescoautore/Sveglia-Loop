@@ -26,7 +26,7 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-/** Pulsanti della notifica: "Spegni" e "Riaziona domani". */
+/** Pulsanti della notifica: "Spegni" e "Rinvia a domani". */
 class RingActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra(AlarmScheduler.EXTRA_ID, 0)
