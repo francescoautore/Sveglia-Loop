@@ -19,7 +19,17 @@ import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import android.location.Location
+import com.google.android.gms.location.CurrentLocationRequest
+import it.sveglialoop.alarm.AlarmScheduler
 import it.sveglialoop.alarm.AlarmService
+import it.sveglialoop.model.LocCheck
+import it.sveglialoop.model.LocationSchedule
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 import it.sveglialoop.data.AlarmRepository
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
@@ -80,6 +90,24 @@ object GeofenceManager {
             LocationServices.getGeofencingClient(context).removeGeofences(listOf(id.toString()))
         } catch (e: Exception) {
             Log.w(TAG, "Rimozione zona fallita", e)
+        }
+    }
+
+    /** Posizione per i controlli in background (accetta un fix recente fino a 5 minuti). */
+    @SuppressLint("MissingPermission")
+    fun checkLocation(context: Context, highAccuracy: Boolean, onResult: (Location?) -> Unit) {
+        if (!hasPermission(context)) return onResult(null)
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(if (highAccuracy) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+            .setDurationMillis(8_000)
+            .setMaxUpdateAgeMillis(5 * 60_000)
+            .build()
+        try {
+            LocationServices.getFusedLocationProviderClient(context)
+                .getCurrentLocation(request, null)
+                .addOnCompleteListener { t -> onResult(if (t.isSuccessful) t.result else null) }
+        } catch (e: Exception) {
+            onResult(null)
         }
     }
 
@@ -151,7 +179,20 @@ object GeofenceManager {
     }
 }
 
-/** Google Play Services ci avvisa quando entri in una zona: parte la sveglia. */
+/** Decide se far suonare una sveglia a luogo e aggiorna lo stato. */
+object LocationRinger {
+    fun handle(context: Context, alarm: Alarm, inside: Boolean, arrived: Boolean) {
+        val zone = ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now(zone)
+        val lastDate = alarm.lastLocationFire?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val ring = LocationSchedule.shouldRing(alarm, inside, arrived, today, lastDate)
+        AlarmRepository.upsert(alarm.copy(locInside = inside, lastLocationFire = if (ring) now else alarm.lastLocationFire))
+        if (ring) ContextCompat.startForegroundService(context, AlarmService.ringIntent(context, alarm.id, now))
+    }
+}
+
+/** Google Play Services ci avvisa quando entri in una zona: parte la sveglia (se la fascia è attiva). */
 class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val event = GeofencingEvent.fromIntent(intent) ?: return
@@ -161,13 +202,52 @@ class GeofenceReceiver : BroadcastReceiver() {
         event.triggeringGeofences.orEmpty().forEach { fence ->
             val id = fence.requestId.toIntOrNull() ?: return@forEach
             val alarm = AlarmRepository.get(id)
-            if (alarm == null || !alarm.enabled || alarm.type != AlarmType.LOCATION) {
+            if (alarm == null || !alarm.enabled || alarm.type != AlarmType.LOCATION || alarm.locCheck != LocCheck.GEOFENCE) {
                 GeofenceManager.remove(context, id)
                 return@forEach
             }
+            if (!LocationSchedule.isActive(alarm, LocalDateTime.now())) return@forEach
             if (alarm.lastLocationFire?.let { now - it < GeofenceManager.COOLDOWN_MS } == true) return@forEach
-            AlarmRepository.upsert(alarm.copy(lastLocationFire = now))
-            ContextCompat.startForegroundService(context, AlarmService.ringIntent(context, id, now))
+            LocationRinger.handle(context, alarm, inside = true, arrived = true)
+        }
+    }
+}
+
+/** Controllo programmato (o con navigatore acceso): legge la posizione e decide se suonare. */
+class LocationCheckReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != AlarmScheduler.ACTION_CHECK) return
+        AlarmRepository.init(context)
+        val id = intent.getIntExtra(AlarmScheduler.EXTRA_ID, 0)
+        val at = intent.getLongExtra(AlarmScheduler.EXTRA_AT, System.currentTimeMillis())
+        val alarm = AlarmRepository.get(id) ?: return
+        if (!alarm.enabled || alarm.type != AlarmType.LOCATION) return
+        // Subito il prossimo controllo, così la catena non si interrompe.
+        AlarmScheduler.scheduleCheck(context, alarm)
+        val lat = alarm.lat ?: return
+        val lng = alarm.lng ?: return
+        if (!GeofenceManager.hasPermission(context)) return
+        val atTime = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        if (!LocationSchedule.isActive(alarm, atTime)) return
+
+        val pending = goAsync()
+        val done = AtomicBoolean(false)
+        fun finish() { if (done.compareAndSet(false, true)) pending.finish() }
+        Handler(Looper.getMainLooper()).postDelayed({ finish() }, 9_500)
+        GeofenceManager.checkLocation(context, highAccuracy = alarm.radiusMeters < 500) { loc ->
+            try {
+                if (loc != null && !done.get()) {
+                    val dist = FloatArray(1)
+                    Location.distanceBetween(lat, lng, loc.latitude, loc.longitude, dist)
+                    // tolleranza: aggiungiamo la precisione del fix, fino a 200 m
+                    val inside = dist[0] <= alarm.radiusMeters + loc.accuracy.coerceAtMost(200f)
+                    val fresh = AlarmRepository.get(id) ?: alarm
+                    val arrived = !fresh.locInside || LocationSchedule.isFirstCheckOfDay(fresh, atTime)
+                    LocationRinger.handle(context, fresh, inside, arrived)
+                }
+            } finally {
+                finish()
+            }
         }
     }
 }

@@ -6,6 +6,8 @@ import it.sveglialoop.data.AlarmRepository
 import it.sveglialoop.location.GeofenceManager
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
+import it.sveglialoop.model.LocCheck
+import it.sveglialoop.model.LocRepeat
 import it.sveglialoop.model.Recurrence
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -38,7 +40,7 @@ object AlarmActions {
         }
         val saved = AlarmRepository.upsert(alarm)
         AlarmScheduler.schedule(context, saved)
-        syncGeofence(context, saved)
+        syncLocation(context, saved)
         return saved
     }
 
@@ -53,6 +55,7 @@ object AlarmActions {
         val alarm = AlarmRepository.get(id) ?: return
         AlarmScheduler.cancel(context, id)
         GeofenceManager.remove(context, id)
+        AlarmScheduler.cancelCheck(context, id)
         alarm.calendarEventId?.let { CalendarSync.delete(context, it) }
         AlarmRepository.delete(id)
     }
@@ -63,12 +66,12 @@ object AlarmActions {
         val alarm = AlarmRepository.get(id) ?: return
         val now = System.currentTimeMillis()
         var updated = alarm.copy(snoozeUntil = alarm.snoozeUntil?.takeIf { it > now })
-        val keep = if (alarm.type == AlarmType.LOCATION) alarm.locationRepeat || updated.snoozeUntil != null
+        val keep = if (alarm.type == AlarmType.LOCATION) alarm.locRepeat != LocRepeat.ONCE || updated.snoozeUntil != null
         else Recurrence.nextTrigger(updated, now) != null
         if (!keep) updated = updated.copy(enabled = false)
         AlarmRepository.upsert(updated)
         AlarmScheduler.schedule(context, updated)
-        if (alarm.type == AlarmType.LOCATION && !alarm.locationRepeat) GeofenceManager.remove(context, id)
+        if (alarm.type == AlarmType.LOCATION && !updated.enabled) syncLocation(context, updated)
     }
 
     /** "Riaziona domani": suona di nuovo domani alla stessa ora. Ritorna l'istante programmato. */
@@ -83,9 +86,19 @@ object AlarmActions {
         return AlarmScheduler.schedule(context, updated)
     }
 
-    private fun syncGeofence(context: Context, alarm: Alarm) {
-        if (alarm.type == AlarmType.LOCATION && alarm.enabled) GeofenceManager.register(context, alarm)
+    /** Registra la zona (modo "appena arrivo") e/o programma i controlli (intervalli e navigatore). */
+    fun syncLocation(context: Context, alarm: Alarm) {
+        val active = alarm.type == AlarmType.LOCATION && alarm.enabled
+        if (active && alarm.locCheck == LocCheck.GEOFENCE) GeofenceManager.register(context, alarm)
         else GeofenceManager.remove(context, alarm.id)
+        if (active) AlarmScheduler.scheduleCheck(context, alarm) else AlarmScheduler.cancelCheck(context, alarm.id)
+    }
+
+    /** Il navigatore si è acceso o spento: anticipa o riporta alla normalità i controlli. */
+    fun onNavigationChanged(context: Context) {
+        AlarmRepository.init(context)
+        AlarmRepository.all().filter { it.type == AlarmType.LOCATION && it.enabled }
+            .forEach { AlarmScheduler.scheduleCheck(context, it) }
     }
 
     /** Dopo riavvio, cambio ora o aggiornamento dell'app. */
@@ -95,7 +108,7 @@ object AlarmActions {
         AlarmRepository.all().forEach { alarm ->
             if (alarm.type == AlarmType.LOCATION) {
                 AlarmScheduler.schedule(context, alarm)
-                syncGeofence(context, alarm)
+                syncLocation(context, alarm)
             } else if (alarm.enabled && Recurrence.nextTrigger(alarm, now) == null) {
                 AlarmRepository.upsert(alarm.copy(enabled = false, snoozeUntil = null))
             } else {

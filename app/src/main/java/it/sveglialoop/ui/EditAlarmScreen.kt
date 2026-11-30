@@ -67,6 +67,8 @@ import it.sveglialoop.calendar.CalendarSync
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
 import it.sveglialoop.model.Describe
+import it.sveglialoop.model.LocDayRule
+import it.sveglialoop.model.LocationSchedule
 import it.sveglialoop.model.Recurrence
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -358,7 +360,14 @@ private fun validate(a: Alarm): String? = when (a.type) {
         else null
     AlarmType.MONTHLY -> if (a.date == null) "Scegli la data di inizio." else null
     AlarmType.CLASSIC -> null
-    AlarmType.LOCATION -> if (a.lat == null || a.lng == null) "Scegli il luogo: cerca un indirizzo o usa la tua posizione." else null
+    AlarmType.LOCATION -> when {
+        a.lat == null || a.lng == null -> "Scegli il luogo: cerca un indirizzo o usa la tua posizione."
+        a.locDayRule == LocDayRule.WEEKDAYS && a.days.isEmpty() -> "Scegli almeno un giorno della settimana."
+        a.locDayRule == LocDayRule.MONTH_DAYS && a.locMonthDays.isEmpty() -> "Scegli almeno un giorno del mese."
+        a.locDayRule == LocDayRule.DATE && (a.date == null || a.date.isBefore(LocalDate.now())) -> "Scegli una data da oggi in poi."
+        !LocationSchedule.isAllDay(a) && a.windowEnd <= a.windowStart -> "L'orario di fine deve essere dopo quello di inizio."
+        else -> null
+    }
 }
 
 private fun displayName(context: Context, uri: Uri): String =

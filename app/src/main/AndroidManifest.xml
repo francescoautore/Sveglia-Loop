@@ -64,6 +64,20 @@
             android:exported="false" />
 
         <receiver
+            android:name=".location.LocationCheckReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".location.NavDetector"
+            android:exported="true"
+            android:label="Sveglia Loop: rileva navigatore"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
             android:name=".alarm.RingActionReceiver"
             android:exported="false" />
 

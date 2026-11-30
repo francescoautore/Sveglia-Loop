@@ -68,6 +68,8 @@ import it.sveglialoop.data.AlarmRepository
 import it.sveglialoop.location.GeofenceManager
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
+import it.sveglialoop.model.LocCheck
+import it.sveglialoop.model.LocationSchedule
 import it.sveglialoop.model.Describe
 import it.sveglialoop.model.Recurrence
 import java.time.Instant
@@ -236,7 +238,10 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                 val status = when {
                     !alarm.enabled -> "Disattivata"
                     alarm.type == AlarmType.LOCATION ->
-                        "Attiva: suona quando arrivi" + (next?.let {
+                        (if (alarm.locCheck == LocCheck.INTERVAL) {
+                            LocationSchedule.nextCheck(alarm, java.time.LocalDateTime.now())
+                                ?.let { "Prossimo controllo: " + it.format(Describe.longFmt) } ?: "Nessun controllo previsto"
+                        } else "Attiva: suona quando arrivi") + (next?.let {
                             " · riazionata per " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(Describe.longFmt)
                         } ?: "")
                     next == null -> "Scaduta: modifica la data"

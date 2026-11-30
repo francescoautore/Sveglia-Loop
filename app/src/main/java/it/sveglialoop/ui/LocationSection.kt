@@ -34,7 +34,26 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Alignment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.sveglialoop.location.GeofenceManager
+import it.sveglialoop.location.NavDetector
+import it.sveglialoop.model.LocCheck
+import it.sveglialoop.model.LocDayRule
+import it.sveglialoop.model.LocRepeat
+import it.sveglialoop.model.LocationSchedule
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
 import it.sveglialoop.location.Place
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.Describe
@@ -145,24 +164,8 @@ fun LocationSection(draft: Alarm, onChange: (Alarm) -> Unit) {
             steps = RADII.size - 2,
         )
 
-        // Quante volte
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = draft.locationRepeat,
-                onClick = { onChange(draft.copy(locationRepeat = true)) },
-                label = { Text("Ogni volta che arrivo") },
-            )
-            FilterChip(
-                selected = !draft.locationRepeat,
-                onClick = { onChange(draft.copy(locationRepeat = false)) },
-                label = { Text("Solo la prima volta") },
-            )
-        }
-        Text(
-            "Suona quando entri nella zona (non se ci sei già quando salvi). Può arrivare con qualche minuto di ritardo " +
-                "se il telefono è in standby; dopo che ha suonato, la stessa zona non risuona per 15 minuti.",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        HorizontalDivider()
+        ScheduleSection(draft, onChange)
     }
 
     if (askBackground) {
@@ -191,6 +194,204 @@ fun LocationSection(draft: Alarm, onChange: (Alarm) -> Unit) {
                     )
                 }) { Text("Apri impostazioni") }
             },
+        )
+    }
+}
+
+private val INTERVALS = listOf(0, 10, 15, 30, 60, 120, 180, 240, 360)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScheduleSection(draft: Alarm, onChange: (Alarm) -> Unit) {
+    val context = LocalContext.current
+    var navTick by remember { mutableIntStateOf(0) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) navTick++ }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Quando controllare", style = MaterialTheme.typography.titleLarge)
+
+        // Come
+        Text("Come", style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = draft.locCheck == LocCheck.GEOFENCE,
+                onClick = {
+                    onChange(
+                        draft.copy(
+                            locCheck = LocCheck.GEOFENCE,
+                            locRepeat = if (draft.locRepeat == LocRepeat.EVERY_CHECK) LocRepeat.EVERY_ARRIVAL else draft.locRepeat,
+                        ),
+                    )
+                },
+                label = { Text("Appena arrivo") },
+            )
+            FilterChip(
+                selected = draft.locCheck == LocCheck.INTERVAL,
+                onClick = { onChange(draft.copy(locCheck = LocCheck.INTERVAL)) },
+                label = { Text("A intervalli regolari") },
+            )
+        }
+
+        // Giorni
+        Text("In quali giorni", style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                LocDayRule.ALWAYS to "Ogni giorno",
+                LocDayRule.WEEKDAYS to "Giorni della settimana",
+                LocDayRule.MONTH_DAYS to "Giorni del mese",
+                LocDayRule.DATE to "Una data",
+            ).forEach { (rule, name) ->
+                FilterChip(
+                    selected = draft.locDayRule == rule,
+                    onClick = {
+                        onChange(
+                            draft.copy(
+                                locDayRule = rule,
+                                date = if (rule == LocDayRule.DATE) draft.date ?: LocalDate.now() else draft.date,
+                            ),
+                        )
+                    },
+                    label = { Text(name) },
+                )
+            }
+        }
+        when (draft.locDayRule) {
+            LocDayRule.ALWAYS -> Unit
+            LocDayRule.WEEKDAYS -> FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                DayOfWeek.entries.forEach { d ->
+                    FilterChip(
+                        selected = d in draft.days,
+                        onClick = { onChange(draft.copy(days = if (d in draft.days) draft.days - d else draft.days + d)) },
+                        label = { Text(Describe.dayShort(d).take(2)) },
+                    )
+                }
+            }
+            LocDayRule.MONTH_DAYS -> FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (1..31).forEach { n ->
+                    FilterChip(
+                        selected = n in draft.locMonthDays,
+                        onClick = {
+                            onChange(draft.copy(locMonthDays = if (n in draft.locMonthDays) draft.locMonthDays - n else draft.locMonthDays + n))
+                        },
+                        label = { Text("$n") },
+                    )
+                }
+            }
+            LocDayRule.DATE -> OutlinedButton(onClick = {
+                val d = draft.date ?: LocalDate.now()
+                DatePickerDialog(context, { _, y, m, day -> onChange(draft.copy(date = LocalDate.of(y, m + 1, day))) }, d.year, d.monthValue - 1, d.dayOfMonth)
+                    .apply { datePicker.minDate = System.currentTimeMillis() - 1000 }
+                    .show()
+            }) { Text(draft.date?.format(Describe.dateFmt) ?: "Scegli data") }
+        }
+
+        // Orari
+        Text("In quali orari", style = MaterialTheme.typography.titleMedium)
+        val allDay = LocationSchedule.isAllDay(draft)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Tutto il giorno", Modifier.weight(1f))
+            Switch(
+                checked = allDay,
+                onCheckedChange = { on ->
+                    onChange(if (on) draft.copy(windowStart = 0, windowEnd = 1440) else draft.copy(windowStart = 8 * 60, windowEnd = 20 * 60))
+                },
+            )
+        }
+        if (!allDay) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Dalle")
+                OutlinedButton(onClick = {
+                    TimePickerDialog(context, { _, h, m -> onChange(draft.copy(windowStart = h * 60 + m)) },
+                        draft.windowStart / 60, draft.windowStart % 60, true).show()
+                }) { Text(Describe.minutes(draft.windowStart)) }
+                Text("alle")
+                OutlinedButton(onClick = {
+                    val e = draft.windowEnd.coerceAtMost(1439)
+                    TimePickerDialog(context, { _, h, m -> onChange(draft.copy(windowEnd = h * 60 + m)) }, e / 60, e % 60, true).show()
+                }) { Text(Describe.minutes(draft.windowEnd)) }
+            }
+            if (draft.windowEnd <= draft.windowStart) {
+                Text("L'orario di fine deve essere dopo quello di inizio.", color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        // Frequenza
+        if (draft.locCheck == LocCheck.INTERVAL) {
+            Text("Ogni quanto controllare", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                INTERVALS.forEach { m ->
+                    FilterChip(
+                        selected = draft.intervalMinutes == m,
+                        onClick = { onChange(draft.copy(intervalMinutes = m)) },
+                        label = {
+                            Text(
+                                when {
+                                    m == 0 -> "Solo a inizio fascia"
+                                    m < 60 -> "$m min"
+                                    m == 60 -> "1 ora"
+                                    else -> "${m / 60} ore"
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+            val next = LocationSchedule.nextCheck(draft, LocalDateTime.now())
+            Text(
+                next?.let { "Primo controllo: " + it.format(Describe.longFmt) } ?: "Nessun controllo previsto con queste impostazioni.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+
+        // Navigatore
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Navigatore acceso: controlla ogni 10 minuti", style = MaterialTheme.typography.titleMedium)
+                Text("Google Maps, Waze, Android Auto e altri", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = draft.navBoost, onCheckedChange = { onChange(draft.copy(navBoost = it)) })
+        }
+        val navAccess = navTick.let { NavDetector.hasAccess(context) }
+        if (draft.navBoost && !navAccess) {
+            Card(
+                onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            ) {
+                Text(
+                    "Per capire se il navigatore è acceso serve l'\"Accesso alle notifiche\": tocca qui e attiva Sveglia Loop. " +
+                        "Se l'interruttore è grigio: Impostazioni → App → Sveglia Loop → ⋮ → \"Consenti impostazioni con restrizioni\", poi riprova.",
+                    Modifier.padding(16.dp),
+                )
+            }
+        }
+
+        // Quante volte
+        Text("Quante volte suonare", style = MaterialTheme.typography.titleMedium)
+        val repeats = buildList {
+            add(LocRepeat.EVERY_ARRIVAL to "Ogni volta che arrivo")
+            add(LocRepeat.ONCE_PER_DAY to "Una volta al giorno")
+            if (draft.locCheck == LocCheck.INTERVAL) add(LocRepeat.EVERY_CHECK to "A ogni controllo")
+            add(LocRepeat.ONCE to "Solo la prima volta")
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeats.forEach { (r, name) ->
+                FilterChip(selected = draft.locRepeat == r, onClick = { onChange(draft.copy(locRepeat = r)) }, label = { Text(name) })
+            }
+        }
+        Text(
+            if (draft.locCheck == LocCheck.GEOFENCE)
+                "Suona quando entri nella zona durante i giorni e gli orari scelti (non se ci sei già quando salvi). " +
+                    "Con il telefono in standby può arrivare con qualche minuto di ritardo."
+            else
+                "A ogni controllo l'app legge la posizione: se sei nella zona, suona secondo la regola scelta. " +
+                    "Controlli più frequenti consumano un po' più batteria.",
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }

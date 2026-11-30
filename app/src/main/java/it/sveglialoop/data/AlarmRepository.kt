@@ -3,6 +3,9 @@ package it.sveglialoop.data
 import android.content.Context
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
+import it.sveglialoop.model.LocCheck
+import it.sveglialoop.model.LocDayRule
+import it.sveglialoop.model.LocRepeat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -87,7 +90,15 @@ object AlarmRepository {
         put("lng", lng)
         put("placeName", placeName)
         put("radiusMeters", radiusMeters)
-        put("locationRepeat", locationRepeat)
+        put("locRepeat", locRepeat.name)
+        put("locCheck", locCheck.name)
+        put("locDayRule", locDayRule.name)
+        put("locMonthDays", JSONArray(locMonthDays.toList()))
+        put("windowStart", windowStart)
+        put("windowEnd", windowEnd)
+        put("intervalMinutes", intervalMinutes)
+        put("navBoost", navBoost)
+        put("locInside", locInside)
         put("lastLocationFire", lastLocationFire)
     }
 
@@ -124,7 +135,16 @@ object AlarmRepository {
             lng = if (isNull("lng")) null else optDouble("lng"),
             placeName = optStringOrNull("placeName"),
             radiusMeters = optInt("radiusMeters", 1000),
-            locationRepeat = optBoolean("locationRepeat", true),
+            locRepeat = optStringOrNull("locRepeat")?.let { runCatching { LocRepeat.valueOf(it) }.getOrNull() }
+                ?: if (optBoolean("locationRepeat", true)) LocRepeat.EVERY_ARRIVAL else LocRepeat.ONCE,
+            locCheck = runCatching { LocCheck.valueOf(optString("locCheck")) }.getOrDefault(LocCheck.GEOFENCE),
+            locDayRule = runCatching { LocDayRule.valueOf(optString("locDayRule")) }.getOrDefault(LocDayRule.ALWAYS),
+            locMonthDays = (optJSONArray("locMonthDays") ?: JSONArray()).let { arr -> (0 until arr.length()).map { arr.getInt(it) }.toSet() },
+            windowStart = optInt("windowStart", 0),
+            windowEnd = optInt("windowEnd", 1440),
+            intervalMinutes = optInt("intervalMinutes", 60),
+            navBoost = optBoolean("navBoost", true),
+            locInside = optBoolean("locInside", false),
             lastLocationFire = optLongOrNull("lastLocationFire"),
         )
     }

@@ -6,7 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import it.sveglialoop.location.LocationCheckReceiver
+import it.sveglialoop.location.NavDetector
 import it.sveglialoop.model.Alarm
+import it.sveglialoop.model.AlarmType
+import it.sveglialoop.model.LocationSchedule
+import java.time.LocalDateTime
+import java.time.ZoneId
 import it.sveglialoop.model.Recurrence
 import it.sveglialoop.ui.MainActivity
 
@@ -57,5 +63,43 @@ object AlarmScheduler {
 
     fun cancel(context: Context, id: Int) {
         manager(context).cancel(firePending(context, id, 0))
+    }
+
+    // ---- Controlli della posizione (sveglie a luogo) ----
+
+    const val ACTION_CHECK = "it.sveglialoop.CHECK_LOCATION"
+
+    private fun checkPending(context: Context, id: Int, at: Long): PendingIntent {
+        val intent = Intent(context, LocationCheckReceiver::class.java)
+            .setAction(ACTION_CHECK)
+            .setData(Uri.parse("sveglialoop://check/$id"))
+            .putExtra(EXTRA_ID, id)
+            .putExtra(EXTRA_AT, at)
+        return PendingIntent.getBroadcast(
+            context, 100_000 + id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /** Programma il prossimo controllo della posizione; ritorna l'istante o null. */
+    fun scheduleCheck(context: Context, alarm: Alarm): Long? {
+        cancelCheck(context, alarm.id)
+        if (!alarm.enabled || alarm.type != AlarmType.LOCATION) return null
+        val zone = ZoneId.systemDefault()
+        val next = LocationSchedule.nextAnyCheck(alarm, LocalDateTime.now(zone), NavDetector.isNavigating(context))
+            ?: return null
+        val at = next.atZone(zone).toInstant().toEpochMilli()
+        val op = checkPending(context, alarm.id, at)
+        val am = manager(context)
+        try {
+            if (canScheduleExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, op)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, op)
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, op)
+        }
+        return at
+    }
+
+    fun cancelCheck(context: Context, id: Int) {
+        manager(context).cancel(checkPending(context, id, 0))
     }
 }

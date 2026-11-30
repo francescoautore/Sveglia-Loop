@@ -3,6 +3,33 @@ package it.sveglialoop.model
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+/** Sveglia a luogo: come si verifica la posizione. */
+enum class LocCheck {
+    /** Appena entri nella zona (geofence). */
+    GEOFENCE,
+
+    /** Controllo programmato a intervalli regolari. */
+    INTERVAL,
+}
+
+/** Sveglia a luogo: in quali giorni è attiva. */
+enum class LocDayRule { ALWAYS, WEEKDAYS, MONTH_DAYS, DATE }
+
+/** Sveglia a luogo: quante volte suona. */
+enum class LocRepeat {
+    /** Solo la prima volta, poi si disattiva. */
+    ONCE,
+
+    /** Ogni volta che arrivi (eri fuori e ora sei dentro). */
+    EVERY_ARRIVAL,
+
+    /** Al massimo una volta al giorno. */
+    ONCE_PER_DAY,
+
+    /** A ogni controllo in cui sei nella zona. */
+    EVERY_CHECK,
+}
+
 enum class AlarmType {
     /** Sveglia classica: un orario, con giorni della settimana opzionali (nessun giorno = una volta sola). */
     CLASSIC,
@@ -55,11 +82,23 @@ data class Alarm(
     val lng: Double? = null,
     val placeName: String? = null,
     val radiusMeters: Int = 1000,
-    /** LOCATION: true = ogni volta che entri, false = solo la prima volta. */
-    val locationRepeat: Boolean = true,
+    val locRepeat: LocRepeat = LocRepeat.EVERY_ARRIVAL,
     val lastLocationFire: Long? = null,
+    val locCheck: LocCheck = LocCheck.GEOFENCE,
+    /** Giorni attivi: per WEEKDAYS si usa [days], per DATE si usa [date]. */
+    val locDayRule: LocDayRule = LocDayRule.ALWAYS,
+    val locMonthDays: Set<Int> = emptySet(),
+    /** Fascia oraria attiva, in minuti dalla mezzanotte (fine = 1440 per "fino a mezzanotte"). */
+    val windowStart: Int = 0,
+    val windowEnd: Int = 1440,
+    /** INTERVAL: minuti tra un controllo e l'altro (0 = solo all'inizio della fascia). */
+    val intervalMinutes: Int = 60,
+    /** Con il navigatore acceso controlla ogni 10 minuti. */
+    val navBoost: Boolean = true,
+    /** Esito dell'ultimo controllo: eri nella zona? */
+    val locInside: Boolean = false,
 ) {
     val isRepeating: Boolean
         get() = (type == AlarmType.CLASSIC && days.isNotEmpty()) || type == AlarmType.MONTHLY ||
-            (type == AlarmType.LOCATION && locationRepeat)
+            (type == AlarmType.LOCATION && locRepeat != LocRepeat.ONCE)
 }
