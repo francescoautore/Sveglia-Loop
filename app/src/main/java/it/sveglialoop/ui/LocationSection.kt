@@ -46,7 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.sveglialoop.location.GeofenceManager
-import it.sveglialoop.location.NavDetector
+import it.sveglialoop.location.DrivingDetector
 import it.sveglialoop.model.LocCheck
 import it.sveglialoop.model.LocDayRule
 import it.sveglialoop.model.LocRepeat
@@ -349,23 +349,28 @@ private fun ScheduleSection(draft: Alarm, onChange: (Alarm) -> Unit) {
             )
         }
 
-        // Navigatore
+        // In auto / navigatore
+        val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { navTick++ }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Navigatore acceso: controlla ogni 10 minuti", style = MaterialTheme.typography.titleMedium)
-                Text("Google Maps, Waze, Android Auto e altri", style = MaterialTheme.typography.bodySmall)
+                Text("In auto (navigatore acceso): controlla ogni 10 minuti", style = MaterialTheme.typography.titleMedium)
+                Text("Il telefono riconosce da solo quando stai guidando", style = MaterialTheme.typography.bodySmall)
             }
-            Switch(checked = draft.navBoost, onCheckedChange = { onChange(draft.copy(navBoost = it)) })
+            Switch(checked = draft.navBoost, onCheckedChange = { on ->
+                onChange(draft.copy(navBoost = on))
+                if (on && !DrivingDetector.hasPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+            })
         }
-        val navAccess = navTick.let { NavDetector.hasAccess(context) }
-        if (draft.navBoost && !navAccess) {
+        val driveOk = navTick.let { DrivingDetector.hasPermission(context) }
+        if (draft.navBoost && !driveOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             Card(
-                onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                onClick = { activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
             ) {
                 Text(
-                    "Per capire se il navigatore è acceso serve l'\"Accesso alle notifiche\": tocca qui e attiva Sveglia Loop. " +
-                        "Se l'interruttore è grigio: Impostazioni → App → Sveglia Loop → ⋮ → \"Consenti impostazioni con restrizioni\", poi riprova.",
+                    "Per capire quando sei in auto serve il permesso \"Attività fisica\". Tocca qui per consentirlo.",
                     Modifier.padding(16.dp),
                 )
             }

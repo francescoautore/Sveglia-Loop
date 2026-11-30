@@ -7,7 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import it.sveglialoop.location.LocationCheckReceiver
-import it.sveglialoop.location.NavDetector
+import it.sveglialoop.location.DrivingDetector
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
 import it.sveglialoop.model.LocationSchedule
@@ -85,7 +85,7 @@ object AlarmScheduler {
         cancelCheck(context, alarm.id)
         if (!alarm.enabled || alarm.type != AlarmType.LOCATION) return null
         val zone = ZoneId.systemDefault()
-        val next = LocationSchedule.nextAnyCheck(alarm, LocalDateTime.now(zone), NavDetector.isNavigating(context))
+        val next = LocationSchedule.nextAnyCheck(alarm, LocalDateTime.now(zone), DrivingDetector.isDriving(context))
             ?: return null
         val at = next.atZone(zone).toInstant().toEpochMilli()
         val op = checkPending(context, alarm.id, at)

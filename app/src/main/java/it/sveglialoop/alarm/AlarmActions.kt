@@ -3,6 +3,7 @@ package it.sveglialoop.alarm
 import android.content.Context
 import it.sveglialoop.calendar.CalendarSync
 import it.sveglialoop.data.AlarmRepository
+import it.sveglialoop.location.DrivingDetector
 import it.sveglialoop.location.GeofenceManager
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
@@ -58,6 +59,7 @@ object AlarmActions {
         AlarmScheduler.cancelCheck(context, id)
         alarm.calendarEventId?.let { CalendarSync.delete(context, it) }
         AlarmRepository.delete(id)
+        if (alarm.type == AlarmType.LOCATION) DrivingDetector.sync(context)
     }
 
     /** Chiamato quando la sveglia suona: programma subito la prossima occorrenza. */
@@ -92,9 +94,10 @@ object AlarmActions {
         if (active && alarm.locCheck == LocCheck.GEOFENCE) GeofenceManager.register(context, alarm)
         else GeofenceManager.remove(context, alarm.id)
         if (active) AlarmScheduler.scheduleCheck(context, alarm) else AlarmScheduler.cancelCheck(context, alarm.id)
+        if (alarm.type == AlarmType.LOCATION) DrivingDetector.sync(context)
     }
 
-    /** Il navigatore si è acceso o spento: anticipa o riporta alla normalità i controlli. */
+    /** Sei salito o sceso dall'auto: anticipa o riporta alla normalità i controlli. */
     fun onNavigationChanged(context: Context) {
         AlarmRepository.init(context)
         AlarmRepository.all().filter { it.type == AlarmType.LOCATION && it.enabled }
