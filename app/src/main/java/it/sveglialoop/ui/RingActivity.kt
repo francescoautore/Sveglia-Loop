@@ -26,7 +26,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.style.TextAlign
 import it.sveglialoop.alarm.AlarmService
+import it.sveglialoop.alarm.Ringing
+import it.sveglialoop.alarm.WhatsApp
+import it.sveglialoop.data.AlarmRepository
 import it.sveglialoop.alarm.RingActionReceiver
 
 /** Schermata a tutto schermo (anche sopra il blocco schermo) mentre la sveglia suona. */
@@ -43,6 +47,7 @@ class RingActivity : ComponentActivity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        AlarmRepository.init(this)
 
         setContent {
             SvegliaTheme {
@@ -50,10 +55,14 @@ class RingActivity : ComponentActivity() {
                 LaunchedEffect(ringing) { if (ringing == null) finish() }
                 ringing?.let { r ->
                     RingScreen(
-                        time = r.time,
-                        label = r.label,
+                        ring = r,
                         onDismiss = { RingActionReceiver.dismiss(this) },
                         onTomorrow = { RingActionReceiver.ringAgainTomorrow(this, r.alarmId, r.triggerAt) },
+                        onWhatsApp = {
+                            val alarm = AlarmRepository.get(r.alarmId)
+                            RingActionReceiver.dismiss(this)
+                            alarm?.let { WhatsApp.open(this, it) }
+                        },
                     )
                 }
             }
@@ -62,22 +71,32 @@ class RingActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RingScreen(time: String, label: String, onDismiss: () -> Unit, onTomorrow: () -> Unit) {
+private fun RingScreen(ring: Ringing, onDismiss: () -> Unit, onTomorrow: () -> Unit, onWhatsApp: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primaryContainer) {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(time, fontSize = 84.sp, fontWeight = FontWeight.Light)
-            Text(label, style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(64.dp))
+            Text(ring.time, fontSize = 84.sp, fontWeight = FontWeight.Light)
+            Text(ring.label, style = MaterialTheme.typography.headlineSmall)
+            if (ring.notes.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Text(ring.notes, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(56.dp))
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(64.dp)) {
                 Text("Spegni", fontSize = 20.sp)
             }
             Spacer(Modifier.height(16.dp))
             OutlinedButton(onClick = onTomorrow, modifier = Modifier.fillMaxWidth().height(64.dp)) {
                 Text("Riaziona domani", fontSize = 20.sp)
+            }
+            if (ring.whatsApp) {
+                Spacer(Modifier.height(16.dp))
+                OutlinedButton(onClick = onWhatsApp, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    Text("Spegni e invia WhatsApp", fontSize = 18.sp)
+                }
             }
         }
     }

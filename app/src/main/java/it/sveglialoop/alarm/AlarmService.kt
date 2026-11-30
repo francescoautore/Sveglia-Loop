@@ -30,7 +30,14 @@ import it.sveglialoop.ui.RingActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class Ringing(val alarmId: Int, val triggerAt: Long, val label: String, val time: String)
+data class Ringing(
+    val alarmId: Int,
+    val triggerAt: Long,
+    val label: String,
+    val time: String,
+    val notes: String = "",
+    val whatsApp: Boolean = false,
+)
 
 /** Servizio in primo piano che fa suonare la sveglia finché non viene spenta. */
 class AlarmService : Service() {
@@ -69,6 +76,18 @@ class AlarmService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
     private val autoStop = Runnable { stopSelf() }
+    private var fadeStart = 0L
+    private var fadeMs = 0L
+    private val fadeStep = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val progress = ((System.currentTimeMillis() - fadeStart).toFloat() / fadeMs).coerceIn(0f, 1f)
+            // curva quadratica: all'orecchio la salita sembra più regolare
+            val v = (0.02f + 0.98f * progress * progress).coerceAtMost(1f)
+            p.setVolume(v, v)
+            if (progress < 1f) handler.postDelayed(this, 200)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -82,7 +101,7 @@ class AlarmService : Service() {
         val at = intent.getLongExtra(AlarmScheduler.EXTRA_AT, System.currentTimeMillis())
         val alarm = AlarmRepository.get(id) ?: Alarm(id = id, label = "Sveglia")
 
-        val ring = Ringing(id, at, alarm.label.ifBlank { "Sveglia" }, Describe.time(alarm))
+        val ring = Ringing(id, at, alarm.label.ifBlank { "Sveglia" }, Describe.time(alarm), alarm.notes.trim(), alarm.waEnabled)
         _ringing.value = ring
         ensureChannel(this)
         val notification = buildNotification(ring)
@@ -115,10 +134,11 @@ class AlarmService : Service() {
                 .putExtra(AlarmScheduler.EXTRA_AT, ring.triggerAt),
             flags,
         )
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle("${ring.time} · ${ring.label}")
-            .setContentText("La sveglia sta suonando")
+            .setContentText(ring.notes.ifEmpty { "La sveglia sta suonando" })
+            .setStyle(Notification.BigTextStyle().bigText(ring.notes.ifEmpty { "La sveglia sta suonando" }))
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
@@ -126,7 +146,17 @@ class AlarmService : Service() {
             .setFullScreenIntent(full, true)
             .addAction(Notification.Action.Builder(null, "Spegni", action(RingActionReceiver.ACTION_DISMISS, 1)).build())
             .addAction(Notification.Action.Builder(null, "Riaziona domani", action(RingActionReceiver.ACTION_TOMORROW, 2)).build())
-            .build()
+        if (ring.whatsApp) {
+            val wa = PendingIntent.getActivity(
+                this, 3,
+                Intent(this, WhatsAppLaunchActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(AlarmScheduler.EXTRA_ID, ring.alarmId),
+                flags,
+            )
+            builder.addAction(Notification.Action.Builder(null, "WhatsApp", wa).build())
+        }
+        return builder.build()
     }
 
     private fun startSound(alarm: Alarm) {
@@ -147,7 +177,14 @@ class AlarmService : Service() {
                     setDataSource(this@AlarmService, uri)
                     isLooping = true
                     prepare()
+                    if (alarm.fadeSeconds > 0) setVolume(0.02f, 0.02f)
                     start()
+                }
+                if (alarm.fadeSeconds > 0) {
+                    fadeStart = System.currentTimeMillis()
+                    fadeMs = alarm.fadeSeconds.coerceIn(1, 60) * 1000L
+                    handler.removeCallbacks(fadeStep)
+                    handler.post(fadeStep)
                 }
                 break
             } catch (e: Exception) {
@@ -168,6 +205,7 @@ class AlarmService : Service() {
     }
 
     private fun stopSound() {
+        handler.removeCallbacks(fadeStep)
         player?.runCatching { stop() }
         player?.release()
         player = null

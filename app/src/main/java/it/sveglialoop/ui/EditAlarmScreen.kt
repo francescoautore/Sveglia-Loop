@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
+import android.provider.ContactsContract
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.IntentCompat
 import it.sveglialoop.alarm.AlarmActions
+import it.sveglialoop.alarm.WhatsApp
 import it.sveglialoop.calendar.CalendarInfo
 import it.sveglialoop.calendar.CalendarSync
 import it.sveglialoop.model.Alarm
@@ -68,6 +71,7 @@ import it.sveglialoop.model.Recurrence
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -92,6 +96,20 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             draft = draft.copy(ringtoneUri = uri.toString(), ringtoneName = displayName(context, uri))
+        }
+    }
+    val contactLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val uri = res.data?.data
+        if (res.resultCode == Activity.RESULT_OK && uri != null) {
+            runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME),
+                    null, null, null,
+                )?.use { c -> if (c.moveToFirst()) c.getString(0) to c.getString(1) else null }
+            }.getOrNull()?.let { (number, name) ->
+                draft = draft.copy(waPhone = number, waName = name ?: number)
+            }
         }
     }
     val calendarPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -175,11 +193,17 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
                 }
 
                 AlarmType.DATE -> {
-                    DateButton("Giorno", draft.date) { draft = draft.copy(date = it) }
+                    DateTimeRow("Giorno e ora", draft, onDate = { draft = draft.copy(date = it) }) { h, m ->
+                        draft = draft.copy(hour = h, minute = m)
+                    }
                 }
 
                 AlarmType.MONTHLY -> {
-                    DateButton("A partire dal", draft.date) { draft = draft.copy(date = it, dayOfMonth = it.dayOfMonth) }
+                    DateTimeRow(
+                        "A partire dal",
+                        draft,
+                        onDate = { draft = draft.copy(date = it, dayOfMonth = it.dayOfMonth) },
+                    ) { h, m -> draft = draft.copy(hour = h, minute = m) }
                     Stepper("Ogni quanti mesi", draft.intervalMonths, 1..120) { draft = draft.copy(intervalMonths = it) }
                     Stepper("Giorno del mese", draft.dayOfMonth, 1..31) { draft = draft.copy(dayOfMonth = it) }
                     if (draft.dayOfMonth > 28) {
@@ -216,7 +240,59 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
                 }) { Text("Suonerie del telefono") }
                 OutlinedButton(onClick = { fileLauncher.launch(arrayOf("audio/*")) }) { Text("File audio") }
             }
+            Column {
+                Text(
+                    "Sfumatura volume: " + if (draft.fadeSeconds == 0) "nessuna (subito al massimo)" else "${draft.fadeSeconds} s",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Slider(
+                    value = draft.fadeSeconds.toFloat(),
+                    onValueChange = { draft = draft.copy(fadeSeconds = it.roundToInt()) },
+                    valueRange = 0f..60f,
+                    steps = 11, // scatti da 5 secondi
+                )
+            }
+            OutlinedTextField(
+                value = draft.notes,
+                onValueChange = { draft = draft.copy(notes = it) },
+                label = { Text("Note (si vedono sul calendario e quando suona)") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
             SwitchRow("Vibrazione", draft.vibrate) { draft = draft.copy(vibrate = it) }
+
+            HorizontalDivider()
+
+            // WhatsApp
+            SwitchRow("Messaggio WhatsApp quando suona", draft.waEnabled) { draft = draft.copy(waEnabled = it) }
+            if (draft.waEnabled) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        draft.waName?.let { "A: $it" } ?: "A: scegli chat o gruppo al momento",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (draft.waPhone != null) {
+                        TextButton(onClick = { draft = draft.copy(waPhone = null, waName = null) }) { Text("Togli") }
+                    }
+                    OutlinedButton(onClick = {
+                        contactLauncher.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                    }) { Text("Contatto") }
+                }
+                OutlinedTextField(
+                    value = draft.waText,
+                    onValueChange = { draft = draft.copy(waText = it) },
+                    label = { Text("Testo del messaggio") },
+                    placeholder = { Text(WhatsApp.defaultText(draft)) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Per inviarlo a te stesso scegli il tuo numero; per un gruppo lascia vuoto il contatto. " +
+                        "Quando suona tocchi \"Spegni e invia WhatsApp\": si apre la chat con il testo pronto e premi Invia.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
 
             HorizontalDivider()
 
@@ -282,17 +358,26 @@ private fun displayName(context: Context, uri: Uri): String =
         }
     }.getOrNull()?.substringBeforeLast('.') ?: "File audio"
 
+/** Scelta della data seguita subito dall'orario. */
 @Composable
-private fun DateButton(label: String, date: LocalDate?, onPick: (LocalDate) -> Unit) {
+private fun DateTimeRow(label: String, alarm: Alarm, onDate: (LocalDate) -> Unit, onTime: (Int, Int) -> Unit) {
     val context = LocalContext.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = {
-            val d = date ?: LocalDate.now()
-            DatePickerDialog(context, { _, y, m, day -> onPick(LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth)
-                .apply { datePicker.minDate = System.currentTimeMillis() - 1000 }
-                .show()
-        }) { Text(date?.format(Describe.dateFmt) ?: "Scegli") }
+    fun pickTime() {
+        TimePickerDialog(context, { _, h, m -> onTime(h, m) }, alarm.hour, alarm.minute, true).show()
+    }
+    Column {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                val d = alarm.date ?: LocalDate.now()
+                DatePickerDialog(
+                    context,
+                    { _, y, m, day -> onDate(LocalDate.of(y, m + 1, day)); pickTime() },
+                    d.year, d.monthValue - 1, d.dayOfMonth,
+                ).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+            }) { Text(alarm.date?.format(Describe.dateFmt) ?: "Scegli data") }
+            OutlinedButton(onClick = { pickTime() }) { Text("ore " + Describe.time(alarm)) }
+        }
     }
 }
 

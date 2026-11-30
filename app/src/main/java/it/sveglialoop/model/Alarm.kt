@@ -32,6 +32,16 @@ data class Alarm(
     val ringtoneUri: String? = null,
     val ringtoneName: String? = null,
     val vibrate: Boolean = true,
+    /** Secondi in cui il volume sale da zero al massimo (0-60). */
+    val fadeSeconds: Int = 0,
+    /** Informazioni extra: mostrate sul calendario e quando suona. */
+    val notes: String = "",
+    /** Messaggio WhatsApp da inviare quando suona. */
+    val waEnabled: Boolean = false,
+    /** Numero del contatto; null = si sceglie chat o gruppo al momento. */
+    val waPhone: String? = null,
+    val waName: String? = null,
+    val waText: String = "",
     val syncCalendar: Boolean = false,
     val calendarId: Long? = null,
     val calendarEventId: Long? = null,

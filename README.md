@@ -8,7 +8,11 @@ Un'app sveglia per Android che si sincronizza con Google Calendar e programma sv
 - **Sveglia a una data**: giorno e ora precisi, anche tra mesi o anni.
 - **Ogni N mesi**: a partire da una data, suona ogni N mesi in un giorno del mese a tua scelta (es. *ogni 3 mesi il 15, dal 1° dicembre 2026*). Se scegli il 29, il 30 o il 31, nei mesi più corti suona l'ultimo giorno del mese.
 - **Google Calendar**: con un interruttore la sveglia diventa un evento (anche ricorrente) nel calendario Google che hai sul telefono. Se modifichi la sveglia, si aggiorna anche l'evento; se la disattivi o la elimini, l'evento sparisce.
+- **Data e ora insieme**: quando scegli il giorno (sveglia a data o "ogni N mesi") si apre subito anche la scelta dell'orario.
 - **Suoneria a scelta** per ogni sveglia: una delle suonerie del telefono oppure un file audio qualsiasi. La vibrazione si può attivare o disattivare.
+- **Sfumatura del volume** da 0 a 60 secondi: il volume parte basso e sale dolcemente.
+- **Note**: informazioni extra che compaiono nell'evento di Google Calendar e sullo schermo quando la sveglia suona.
+- **WhatsApp**: quando suona, il pulsante *Spegni e invia WhatsApp* apre la chat con il messaggio già scritto: a un contatto (anche a te stesso) oppure a una chat o un gruppo che scegli al momento. Basta premere Invia: WhatsApp non permette alle app di inviare messaggi da sole.
 - **Più sveglie insieme**: ognuna si può attivare, disattivare, modificare o eliminare.
 - **Quando suona**: lo schermo si accende anche se il telefono è bloccato e hai due pulsanti, **Spegni** e **Riaziona domani** (suona di nuovo domani alla stessa ora). Gli stessi pulsanti ci sono anche nella notifica.
 - Le sveglie restano programmate dopo un riavvio del telefono o un cambio di fuso orario.

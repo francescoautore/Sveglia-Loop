@@ -73,6 +73,12 @@ object AlarmRepository {
         put("ringtoneUri", ringtoneUri)
         put("ringtoneName", ringtoneName)
         put("vibrate", vibrate)
+        put("fadeSeconds", fadeSeconds)
+        put("notes", notes)
+        put("waEnabled", waEnabled)
+        put("waPhone", waPhone)
+        put("waName", waName)
+        put("waText", waText)
         put("syncCalendar", syncCalendar)
         put("calendarId", calendarId)
         put("calendarEventId", calendarEventId)
@@ -98,6 +104,12 @@ object AlarmRepository {
             ringtoneUri = optStringOrNull("ringtoneUri"),
             ringtoneName = optStringOrNull("ringtoneName"),
             vibrate = optBoolean("vibrate", true),
+            fadeSeconds = optInt("fadeSeconds", 0),
+            notes = optString("notes", ""),
+            waEnabled = optBoolean("waEnabled", false),
+            waPhone = optStringOrNull("waPhone"),
+            waName = optStringOrNull("waName"),
+            waText = optString("waText", ""),
             syncCalendar = optBoolean("syncCalendar", false),
             calendarId = optLongOrNull("calendarId"),
             calendarEventId = optLongOrNull("calendarEventId"),

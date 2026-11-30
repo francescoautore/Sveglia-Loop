@@ -71,7 +71,11 @@ object CalendarSync {
         val values = ContentValues().apply {
             put(Events.CALENDAR_ID, calendarId)
             put(Events.TITLE, "⏰ " + alarm.label.ifBlank { "Sveglia" })
-            put(Events.DESCRIPTION, Describe.rule(alarm) + " alle " + Describe.time(alarm) + "\nCreata da Sveglia Loop")
+            put(
+                Events.DESCRIPTION,
+                listOf(alarm.notes.trim(), Describe.rule(alarm) + " alle " + Describe.time(alarm), "Creata da Sveglia Loop")
+                    .filter { it.isNotEmpty() }.joinToString("\n\n"),
+            )
             put(Events.DTSTART, start)
             put(Events.EVENT_TIMEZONE, zone.id)
             put(Events.HAS_ALARM, 1)

@@ -39,6 +39,14 @@
             android:turnScreenOn="true"
             android:taskAffinity="it.sveglialoop.ring" />
 
+        <activity
+            android:name=".alarm.WhatsAppLaunchActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".alarm.AlarmService"
             android:exported="false"
