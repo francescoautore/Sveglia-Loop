@@ -1,0 +1,40 @@
+# ⏰ Sveglia Loop
+
+Un'app sveglia per Android che si sincronizza con Google Calendar e programma sveglie anche a mesi o anni di distanza.
+
+## Cosa fa
+
+- **Sveglia classica**: un orario, con i giorni della settimana in cui ripeterla (se non scegli nessun giorno suona una volta sola).
+- **Sveglia a una data**: giorno e ora precisi, anche tra mesi o anni.
+- **Ogni N mesi**: a partire da una data, suona ogni N mesi in un giorno del mese a tua scelta (es. *ogni 3 mesi il 15, dal 1° dicembre 2026*). Se scegli il 29, il 30 o il 31, nei mesi più corti suona l'ultimo giorno del mese.
+- **Google Calendar**: con un interruttore la sveglia diventa un evento (anche ricorrente) nel calendario Google che hai sul telefono. Se modifichi la sveglia, si aggiorna anche l'evento; se la disattivi o la elimini, l'evento sparisce.
+- **Suoneria a scelta** per ogni sveglia: una delle suonerie del telefono oppure un file audio qualsiasi. La vibrazione si può attivare o disattivare.
+- **Più sveglie insieme**: ognuna si può attivare, disattivare, modificare o eliminare.
+- **Quando suona**: lo schermo si accende anche se il telefono è bloccato e hai due pulsanti, **Spegni** e **Riaziona domani** (suona di nuovo domani alla stessa ora). Gli stessi pulsanti ci sono anche nella notifica.
+- Le sveglie restano programmate dopo un riavvio del telefono o un cambio di fuso orario.
+
+## Installazione sul telefono
+
+1. Dal telefono apri l'ultima versione: <https://github.com/francescoautore/Sveglia-Loop/releases/latest/download/SvegliaLoop.apk>
+2. Apri il file scaricato e, se Android lo chiede, consenti l'installazione da questa fonte.
+3. Al primo avvio consenti le **notifiche**. Se l'app mostra un avviso rosso, toccalo e attiva **Sveglie e promemoria** e/o le **notifiche a schermo intero**.
+4. Per usare Google Calendar, accendi *Aggiungi a Google Calendar* in una sveglia e consenti l'accesso al calendario. Devi avere l'account Google configurato sul telefono.
+
+Richiede Android 8.0 o versioni successive. Ogni push su `main` compila un nuovo APK (GitHub Actions → *Releases*). Il nuovo APK si installa sopra quello vecchio senza perdere le sveglie.
+
+## Sviluppo
+
+- Kotlin + Jetpack Compose (Material 3), nessun server: i dati sono salvati sul telefono.
+- `AlarmManager.setAlarmClock` per sveglie esatte anche in risparmio energetico.
+- Google Calendar tramite `CalendarContract`: gli eventi vengono scritti nel calendario dell'account Google sul dispositivo, che Android sincronizza da solo. Non serve nessuna chiave API.
+
+```
+app/src/main/java/it/sveglialoop/
+├── model/      Alarm, Recurrence (calcolo prossime sveglie, RRULE), Describe
+├── data/       AlarmRepository (salvataggio JSON)
+├── alarm/      AlarmScheduler, AlarmActions, AlarmService (suoneria), receiver
+├── calendar/   CalendarSync (Google Calendar)
+└── ui/         MainActivity (lista), EditAlarmScreen, RingActivity
+```
+
+Compilazione locale: `./gradlew assembleDebug`. Test: `./gradlew testDebugUnitTest`.
