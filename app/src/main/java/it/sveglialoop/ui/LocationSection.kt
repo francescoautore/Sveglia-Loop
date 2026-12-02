@@ -68,6 +68,7 @@ fun LocationSection(draft: Alarm, onChange: (Alarm) -> Unit) {
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
     var askBackground by remember { mutableStateOf(false) }
+    var verify by remember { mutableStateOf<String?>(null) }
     var permTick by remember { mutableIntStateOf(0) }
 
     fun choose(p: Place) {
@@ -114,6 +115,23 @@ fun LocationSection(draft: Alarm, onChange: (Alarm) -> Unit) {
                 val uri = Uri.parse("geo:${draft.lat},${draft.lng}?q=${draft.lat},${draft.lng}(" + Uri.encode(draft.placeName ?: "Sveglia") + ")")
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
             }) { Text("Vedi sulla mappa (%.5f, %.5f)".format(draft.lat, draft.lng)) }
+            OutlinedButton(onClick = {
+                if (!GeofenceManager.hasForeground(context)) requestPermissions()
+                else {
+                    verify = "Rilevo la posizione…"
+                    GeofenceManager.checkLocation(context, highAccuracy = true) { loc ->
+                        verify = if (loc == null) {
+                            "Posizione non disponibile: controlla che la Posizione del telefono sia attiva."
+                        } else {
+                            val d = GeofenceManager.distance(draft, loc.latitude, loc.longitude).toInt()
+                            val inside = d <= draft.radiusMeters + loc.accuracy.coerceAtMost(200f)
+                            "Sei a ${Describe.radius(d)} dal luogo (precisione ±${loc.accuracy.toInt()} m): " +
+                                if (inside) "DENTRO la zona ✅" else "FUORI dalla zona"
+                        }
+                    }
+                }
+            }) { Text("Verifica ora dove sono") }
+            verify?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
 
         // Ricerca
@@ -363,7 +381,7 @@ private fun ScheduleSection(draft: Alarm, onChange: (Alarm) -> Unit) {
         }
         Text(
             if (draft.locCheck == LocCheck.GEOFENCE)
-                "Suona quando entri nella zona durante i giorni e gli orari scelti (non se ci sei già quando salvi). " +
+                "Suona quando sei nella zona durante i giorni e gli orari scelti, anche se ci sei già quando salvi. " +
                     "Con il telefono in standby può arrivare con qualche minuto di ritardo."
             else
                 "A ogni controllo l'app legge la posizione: se sei nella zona, suona secondo la regola scelta. " +

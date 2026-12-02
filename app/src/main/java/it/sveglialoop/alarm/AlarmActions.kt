@@ -29,6 +29,8 @@ object AlarmActions {
     fun save(context: Context, input: Alarm): Alarm {
         AlarmRepository.init(context)
         var alarm = normalize(input).copy(snoozeUntil = null)
+        // Sveglia a luogo appena salvata/attivata: se sei già nella zona deve poter suonare.
+        if (alarm.type == AlarmType.LOCATION) alarm = alarm.copy(locInside = false, locError = null)
         val old = alarm.id.takeIf { it != 0 }?.let { AlarmRepository.get(it) }
         old?.calendarEventId?.let { CalendarSync.delete(context, it) }
         alarm = alarm.copy(calendarEventId = null)

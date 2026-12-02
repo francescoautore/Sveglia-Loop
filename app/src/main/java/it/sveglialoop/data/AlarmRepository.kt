@@ -98,6 +98,9 @@ object AlarmRepository {
         put("windowEnd", windowEnd)
         put("intervalMinutes", intervalMinutes)
         put("locInside", locInside)
+        put("lastCheckAt", lastCheckAt)
+        put("lastDistance", lastDistance)
+        put("locError", locError)
         put("lastLocationFire", lastLocationFire)
     }
 
@@ -143,6 +146,9 @@ object AlarmRepository {
             windowEnd = optInt("windowEnd", 1440),
             intervalMinutes = optInt("intervalMinutes", 60),
             locInside = optBoolean("locInside", false),
+            lastCheckAt = optLongOrNull("lastCheckAt"),
+            lastDistance = if (isNull("lastDistance")) null else optInt("lastDistance"),
+            locError = optStringOrNull("locError"),
             lastLocationFire = optLongOrNull("lastLocationFire"),
         )
     }

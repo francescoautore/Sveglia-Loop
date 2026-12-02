@@ -95,6 +95,10 @@ data class Alarm(
     val intervalMinutes: Int = 60,
     /** Esito dell'ultimo controllo: eri nella zona? */
     val locInside: Boolean = false,
+    /** Diagnostica: ora e distanza (m) dell'ultimo controllo, ultimo errore. */
+    val lastCheckAt: Long? = null,
+    val lastDistance: Int? = null,
+    val locError: String? = null,
 ) {
     val isRepeating: Boolean
         get() = (type == AlarmType.CLASSIC && days.isNotEmpty()) || type == AlarmType.MONTHLY ||

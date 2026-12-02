@@ -20,6 +20,8 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import android.location.Location
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.CurrentLocationRequest
 import it.sveglialoop.alarm.AlarmScheduler
 import it.sveglialoop.alarm.AlarmService
@@ -29,7 +31,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.concurrent.atomic.AtomicBoolean
 import it.sveglialoop.data.AlarmRepository
 import it.sveglialoop.model.Alarm
 import it.sveglialoop.model.AlarmType
@@ -67,22 +68,50 @@ object GeofenceManager {
     fun register(context: Context, alarm: Alarm) {
         val lat = alarm.lat ?: return
         val lng = alarm.lng ?: return
-        if (!hasPermission(context)) return
+        if (!hasPermission(context)) {
+            setError(alarm.id, "Permesso posizione \"Consenti sempre\" mancante")
+            return
+        }
         val fence = Geofence.Builder()
             .setRequestId(alarm.id.toString())
             .setCircularRegion(lat, lng, alarm.radiusMeters.coerceAtLeast(100).toFloat())
             .setExpirationDuration(Geofence.NEVER_EXPIRE)
-            .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
+            .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT)
             .setNotificationResponsiveness(30_000)
             .build()
-        // Nessun avviso iniziale: suona quando entri nella zona, non se ci sei già al salvataggio.
-        val request = GeofencingRequest.Builder().setInitialTrigger(0).addGeofence(fence).build()
+        // Avviso iniziale: se sei già nella zona suona subito (secondo la regola "quante volte").
+        val request = GeofencingRequest.Builder()
+            .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
+            .addGeofence(fence)
+            .build()
         try {
             LocationServices.getGeofencingClient(context).addGeofences(request, pending(context))
-                .addOnFailureListener { Log.w(TAG, "Registrazione zona fallita", it) }
+                .addOnSuccessListener { setError(alarm.id, null) }
+                .addOnFailureListener { e ->
+                    Log.w(TAG, "Registrazione zona fallita", e)
+                    val code = (e as? ApiException)?.statusCode
+                    setError(
+                        alarm.id,
+                        if (code == GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE)
+                            "Zona non attivabile: attiva la Posizione e \"Precisione della posizione Google\""
+                        else "Zona non attivabile (${code ?: e.javaClass.simpleName})",
+                    )
+                }
         } catch (e: Exception) {
             Log.w(TAG, "Registrazione zona fallita", e)
+            setError(alarm.id, "Zona non attivabile: ${e.javaClass.simpleName}")
         }
+    }
+
+    private fun setError(id: Int, error: String?) {
+        val a = AlarmRepository.get(id) ?: return
+        if (a.locError != error) AlarmRepository.upsert(a.copy(locError = error))
+    }
+
+    fun distance(alarm: Alarm, lat: Double, lng: Double): Float {
+        val d = FloatArray(1)
+        Location.distanceBetween(alarm.lat ?: 0.0, alarm.lng ?: 0.0, lat, lng, d)
+        return d[0]
     }
 
     fun remove(context: Context, id: Int) {
@@ -96,11 +125,11 @@ object GeofenceManager {
     /** Posizione per i controlli in background (accetta un fix recente fino a 5 minuti). */
     @SuppressLint("MissingPermission")
     fun checkLocation(context: Context, highAccuracy: Boolean, onResult: (Location?) -> Unit) {
-        if (!hasPermission(context)) return onResult(null)
+        if (!hasForeground(context)) return onResult(null)
         val request = CurrentLocationRequest.Builder()
             .setPriority(if (highAccuracy) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY)
-            .setDurationMillis(8_000)
-            .setMaxUpdateAgeMillis(5 * 60_000)
+            .setDurationMillis(45_000)
+            .setMaxUpdateAgeMillis(2 * 60_000)
             .build()
         try {
             LocationServices.getFusedLocationProviderClient(context)
@@ -181,24 +210,32 @@ object GeofenceManager {
 
 /** Decide se far suonare una sveglia a luogo e aggiorna lo stato. */
 object LocationRinger {
-    fun handle(context: Context, alarm: Alarm, inside: Boolean, arrived: Boolean) {
+    fun handle(context: Context, alarm: Alarm, inside: Boolean, arrived: Boolean, distance: Float?) {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val today = LocalDate.now(zone)
         val lastDate = alarm.lastLocationFire?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
         val ring = LocationSchedule.shouldRing(alarm, inside, arrived, today, lastDate)
-        AlarmRepository.upsert(alarm.copy(locInside = inside, lastLocationFire = if (ring) now else alarm.lastLocationFire))
+        AlarmRepository.upsert(
+            alarm.copy(
+                locInside = inside,
+                lastLocationFire = if (ring) now else alarm.lastLocationFire,
+                lastCheckAt = now,
+                lastDistance = distance?.toInt() ?: alarm.lastDistance,
+            ),
+        )
         if (ring) ContextCompat.startForegroundService(context, AlarmService.ringIntent(context, alarm.id, now))
     }
 }
 
-/** Google Play Services ci avvisa quando entri in una zona: parte la sveglia (se la fascia è attiva). */
+/** Google Play Services ci avvisa quando entri (o esci) da una zona. */
 class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val event = GeofencingEvent.fromIntent(intent) ?: return
-        if (event.hasError() || event.geofenceTransition != Geofence.GEOFENCE_TRANSITION_ENTER) return
+        if (event.hasError()) return
         AlarmRepository.init(context)
         val now = System.currentTimeMillis()
+        val where = event.triggeringLocation
         event.triggeringGeofences.orEmpty().forEach { fence ->
             val id = fence.requestId.toIntOrNull() ?: return@forEach
             val alarm = AlarmRepository.get(id)
@@ -206,14 +243,28 @@ class GeofenceReceiver : BroadcastReceiver() {
                 GeofenceManager.remove(context, id)
                 return@forEach
             }
-            if (!LocationSchedule.isActive(alarm, LocalDateTime.now())) return@forEach
-            if (alarm.lastLocationFire?.let { now - it < GeofenceManager.COOLDOWN_MS } == true) return@forEach
-            LocationRinger.handle(context, alarm, inside = true, arrived = true)
+            val dist = where?.let { GeofenceManager.distance(alarm, it.latitude, it.longitude) }
+            when (event.geofenceTransition) {
+                Geofence.GEOFENCE_TRANSITION_EXIT ->
+                    AlarmRepository.upsert(
+                        alarm.copy(locInside = false, lastCheckAt = now, lastDistance = dist?.toInt() ?: alarm.lastDistance),
+                    )
+                Geofence.GEOFENCE_TRANSITION_ENTER -> {
+                    val active = LocationSchedule.isActive(alarm, LocalDateTime.now())
+                    val cooling = alarm.lastLocationFire?.let { now - it < GeofenceManager.COOLDOWN_MS } == true
+                    if (!active || cooling) {
+                        // fuori fascia: ricordiamo che sei dentro, ma non suona
+                        AlarmRepository.upsert(alarm.copy(locInside = true, lastCheckAt = now, lastDistance = dist?.toInt()))
+                    } else {
+                        LocationRinger.handle(context, alarm, inside = true, arrived = !alarm.locInside, distance = dist)
+                    }
+                }
+            }
         }
     }
 }
 
-/** Controllo programmato (o con navigatore acceso): legge la posizione e decide se suonare. */
+/** Ora del controllo programmato: avvia il servizio che legge la posizione. */
 class LocationCheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != AlarmScheduler.ACTION_CHECK) return
@@ -224,30 +275,16 @@ class LocationCheckReceiver : BroadcastReceiver() {
         if (!alarm.enabled || alarm.type != AlarmType.LOCATION) return
         // Subito il prossimo controllo, così la catena non si interrompe.
         AlarmScheduler.scheduleCheck(context, alarm)
-        val lat = alarm.lat ?: return
-        val lng = alarm.lng ?: return
-        if (!GeofenceManager.hasPermission(context)) return
         val atTime = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDateTime()
         if (!LocationSchedule.isActive(alarm, atTime)) return
-
-        val pending = goAsync()
-        val done = AtomicBoolean(false)
-        fun finish() { if (done.compareAndSet(false, true)) pending.finish() }
-        Handler(Looper.getMainLooper()).postDelayed({ finish() }, 9_500)
-        GeofenceManager.checkLocation(context, highAccuracy = alarm.radiusMeters < 500) { loc ->
-            try {
-                if (loc != null && !done.get()) {
-                    val dist = FloatArray(1)
-                    Location.distanceBetween(lat, lng, loc.latitude, loc.longitude, dist)
-                    // tolleranza: aggiungiamo la precisione del fix, fino a 200 m
-                    val inside = dist[0] <= alarm.radiusMeters + loc.accuracy.coerceAtMost(200f)
-                    val fresh = AlarmRepository.get(id) ?: alarm
-                    val arrived = !fresh.locInside || LocationSchedule.isFirstCheckOfDay(fresh, atTime)
-                    LocationRinger.handle(context, fresh, inside, arrived)
-                }
-            } finally {
-                finish()
-            }
+        if (!GeofenceManager.hasPermission(context)) {
+            AlarmRepository.upsert(alarm.copy(locError = "Permesso posizione \"Consenti sempre\" mancante", lastCheckAt = at))
+            return
+        }
+        try {
+            ContextCompat.startForegroundService(context, LocationCheckService.intent(context, id, at))
+        } catch (e: Exception) {
+            AlarmRepository.upsert(alarm.copy(locError = "Controllo non avviato: ${e.javaClass.simpleName}", lastCheckAt = at))
         }
     }
 }

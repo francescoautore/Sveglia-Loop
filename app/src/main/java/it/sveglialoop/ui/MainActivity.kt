@@ -82,6 +82,12 @@ class MainActivity : ComponentActivity() {
         AlarmService.ensureChannel(this)
         setContent { SvegliaTheme { App() } }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Riattiva zone e controlli (es. dopo aver concesso un permesso nelle impostazioni).
+        AlarmActions.rescheduleAll(this)
+    }
 }
 
 /** -1 = lista, 0 = nuova sveglia, >0 = modifica. */
@@ -171,6 +177,17 @@ private fun AlarmListScreen(onEdit: (Int) -> Unit) {
 private fun PermissionBanners(needsLocation: Boolean) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (needsLocation &&
+            !context.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+        ) {
+            Banner("Togli le restrizioni della batteria per Sveglia Loop, altrimenti il telefono può bloccare le sveglie a luogo.") {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
+                    )
+                }
+            }
+        }
         if (needsLocation && !GeofenceManager.hasPermission(context)) {
             Banner("Le sveglie a luogo non funzionano: consenti la posizione \"Consenti sempre\" in Autorizzazioni → Posizione.") {
                 context.startActivity(
@@ -249,6 +266,16 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                         if (alarm.snoozeUntil == next) " (rinviata)" else ""
                 }
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                if (alarm.type == AlarmType.LOCATION && alarm.enabled) {
+                    alarm.lastCheckAt?.let { at ->
+                        val whenTxt = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(Describe.longFmt)
+                        val where = alarm.lastDistance?.let { d ->
+                            " · a ${Describe.radius(d)} · " + if (alarm.locInside) "dentro la zona" else "fuori dalla zona"
+                        } ?: ""
+                        Text("Ultimo controllo: $whenTxt$where", style = MaterialTheme.typography.bodySmall)
+                    }
+                    alarm.locError?.let { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (alarm.syncCalendar && alarm.calendarEventId != null) {
                         Icon(Icons.Default.DateRange, null, Modifier.padding(end = 4.dp))
