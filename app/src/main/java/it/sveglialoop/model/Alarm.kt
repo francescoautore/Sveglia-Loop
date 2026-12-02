@@ -75,6 +75,12 @@ data class Alarm(
     val syncCalendar: Boolean = false,
     val calendarId: Long? = null,
     val calendarEventId: Long? = null,
+    /** Eventi aggiuntivi quando la ricorrenza non è esprimibile con una regola (es. "lunedì più vicino al 31"). */
+    val calendarExtraIds: List<Long> = emptyList(),
+    /** DATE, MONTHLY e luogo (giorni del mese / data): usa l'ultimo giorno del mese. */
+    val lastDayOfMonth: Boolean = false,
+    /** DATE, MONTHLY e luogo (giorni del mese / data): sposta al giorno della settimana più vicino. */
+    val nearestWeekday: DayOfWeek? = null,
     /** Suono extra programmato con "Rinvia a domani" (epoch millis). */
     val snoozeUntil: Long? = null,
     /** LOCATION: centro della zona. */

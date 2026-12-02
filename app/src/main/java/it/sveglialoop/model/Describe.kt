@@ -20,11 +20,12 @@ object Describe {
             7 -> "Ogni giorno"
             else -> alarm.days.sorted().joinToString(", ") { dayShort(it) }
         }
-        AlarmType.DATE -> "Il " + (alarm.date?.format(dateFmt) ?: "?")
+        AlarmType.DATE -> dateText(alarm)
         AlarmType.MONTHLY -> {
             val every = if (alarm.intervalMonths <= 1) "Ogni mese" else "Ogni ${alarm.intervalMonths} mesi"
             val from = alarm.date?.let { " (dal ${it.format(dateFmt)})" } ?: ""
-            "$every il giorno ${alarm.dayOfMonth}$from"
+            val day = if (alarm.lastDayOfMonth) "l'ultimo giorno" else "il giorno ${alarm.dayOfMonth}"
+            "$every $day${nearest(alarm)}$from"
         }
         AlarmType.LOCATION -> {
             val place = alarm.placeName ?: "luogo non scelto"
@@ -38,6 +39,22 @@ object Describe {
         }
     }
 
+    fun dayLong(d: DayOfWeek): String = d.getDisplayName(TextStyle.FULL, loc)
+
+    /** ", il lunedì più vicino" oppure "". */
+    fun nearest(a: Alarm) = a.nearestWeekday?.let { ", il ${dayLong(it)} più vicino" } ?: ""
+
+    private val monthYear: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", loc)
+
+    /** Data di una sveglia DATE (o luogo con data), con le opzioni e la data effettiva. */
+    fun dateText(a: Alarm): String {
+        val d = a.date ?: return "Data da scegliere"
+        val base = if (a.lastDayOfMonth) "Ultimo giorno di ${d.format(monthYear)}" else "Il ${d.format(dateFmt)}"
+        if (!a.lastDayOfMonth && a.nearestWeekday == null) return base
+        val eff = Recurrence.effectiveDate(a)?.format(dateFmt) ?: "?"
+        return if (a.nearestWeekday == null) "$base ($eff)" else "$base${nearest(a)}: $eff"
+    }
+
     fun minutes(m: Int) = if (m >= 1440) "24:00" else "%02d:%02d".format(m / 60, m % 60)
 
     fun window(a: Alarm) = if (LocationSchedule.isAllDay(a)) "tutto il giorno" else "${minutes(a.windowStart)}–${minutes(a.windowEnd)}"
@@ -45,8 +62,10 @@ object Describe {
     fun locDays(a: Alarm): String = when (a.locDayRule) {
         LocDayRule.ALWAYS -> "ogni giorno"
         LocDayRule.WEEKDAYS -> if (a.days.size == 7) "ogni giorno" else a.days.sorted().joinToString(", ") { dayShort(it) }
-        LocDayRule.MONTH_DAYS -> "giorni " + a.locMonthDays.sorted().joinToString(", ") + " del mese"
-        LocDayRule.DATE -> "il " + (a.date?.format(dateFmt) ?: "?")
+        LocDayRule.MONTH_DAYS ->
+            "giorni " + (a.locMonthDays.sorted().map { "$it" } + listOfNotNull(if (a.lastDayOfMonth) "ultimo" else null))
+                .joinToString(", ") + " del mese" + nearest(a)
+        LocDayRule.DATE -> dateText(a).replaceFirstChar { it.lowercase() }
     }
 
     fun interval(m: Int): String = when {

@@ -32,11 +32,11 @@ object Recurrence {
                         .firstOrNull { it.dayOfWeek in alarm.days && it.isAfter(after) }
                 }
 
-            AlarmType.DATE -> alarm.date?.atTime(time)?.takeIf { it.isAfter(after) }
+            AlarmType.DATE -> effectiveDate(alarm)?.atTime(time)?.takeIf { it.isAfter(after) }
 
             AlarmType.MONTHLY -> {
                 val start = alarm.date ?: return null
-                nextMonthly(start, alarm.intervalMonths, alarm.dayOfMonth, time, after)
+                nextMonthly(start, alarm.intervalMonths, alarm.dayOfMonth, time, after, alarm.lastDayOfMonth, alarm.nearestWeekday)
             }
 
             AlarmType.LOCATION -> null // suona quando entri nella zona, non a un orario
@@ -47,12 +47,32 @@ object Recurrence {
     fun monthlyDay(ym: YearMonth, dayOfMonth: Int): LocalDate =
         ym.atDay(dayOfMonth.coerceIn(1, 31).coerceAtMost(ym.lengthOfMonth()))
 
+    /** Il giorno [w] più vicino a [d] (al massimo 3 giorni prima o dopo); null = [d] invariato. */
+    fun nearestWeekday(d: LocalDate, w: DayOfWeek?): LocalDate {
+        if (w == null) return d
+        val diff = (w.value - d.dayOfWeek.value + 7) % 7
+        return if (diff <= 3) d.plusDays(diff.toLong()) else d.minusDays((7 - diff).toLong())
+    }
+
+    /** Giorno del mese [ym] con le opzioni "ultimo giorno" e "giorno della settimana più vicino". */
+    fun monthlyDate(ym: YearMonth, dayOfMonth: Int, lastDay: Boolean, weekday: DayOfWeek?): LocalDate =
+        nearestWeekday(if (lastDay) ym.atEndOfMonth() else monthlyDay(ym, dayOfMonth), weekday)
+
+    /** Data effettiva di una sveglia DATE (o di un luogo con una data). */
+    fun effectiveDate(alarm: Alarm): LocalDate? {
+        val d = alarm.date ?: return null
+        val base = if (alarm.lastDayOfMonth) d.withDayOfMonth(d.lengthOfMonth()) else d
+        return nearestWeekday(base, alarm.nearestWeekday)
+    }
+
     fun nextMonthly(
         start: LocalDate,
         intervalMonths: Int,
         dayOfMonth: Int,
         time: LocalTime,
         after: LocalDateTime,
+        lastDay: Boolean = false,
+        weekday: DayOfWeek? = null,
     ): LocalDateTime? {
         val n = intervalMonths.coerceAtLeast(1).toLong()
         val startYm = YearMonth.from(start)
@@ -60,7 +80,7 @@ object Recurrence {
         var k = maxOf(0L, diff / n - 1)
         repeat(6) {
             val ym = startYm.plusMonths(k * n)
-            val dt = monthlyDay(ym, dayOfMonth).atTime(time)
+            val dt = monthlyDate(ym, dayOfMonth, lastDay, weekday).atTime(time)
             if (!dt.toLocalDate().isBefore(start) && dt.isAfter(after)) return dt
             k++
         }
@@ -83,7 +103,7 @@ object Recurrence {
     fun firstOccurrence(alarm: Alarm, now: LocalDateTime): LocalDateTime? =
         when (alarm.type) {
             AlarmType.MONTHLY -> alarm.date?.let { nextRuleOccurrence(alarm, it.atStartOfDay().minusSeconds(1)) }
-            AlarmType.DATE -> alarm.date?.atTime(alarm.hour, alarm.minute)
+            AlarmType.DATE -> effectiveDate(alarm)?.atTime(alarm.hour, alarm.minute)
             AlarmType.LOCATION -> null
             AlarmType.CLASSIC ->
                 if (alarm.days.isEmpty()) alarm.date?.atTime(alarm.hour, alarm.minute)
@@ -94,10 +114,17 @@ object Recurrence {
     fun rrule(alarm: Alarm): String? = when {
         alarm.type == AlarmType.MONTHLY -> {
             val d = alarm.dayOfMonth.coerceIn(1, 31)
-            val byDay = if (d <= 28) "BYMONTHDAY=$d"
-            // es. giorno 31: "l'ultimo tra 28,29,30,31" = 31 o fine mese, come fa l'app
-            else "BYMONTHDAY=${(28..d).joinToString(",")};BYSETPOS=-1"
-            "FREQ=MONTHLY;INTERVAL=${alarm.intervalMonths.coerceAtLeast(1)};$byDay"
+            val w = alarm.nearestWeekday
+            val byDay = when {
+                w == null && alarm.lastDayOfMonth -> "BYMONTHDAY=-1"
+                w == null && d <= 28 -> "BYMONTHDAY=$d"
+                // es. giorno 31: "l'ultimo tra 28,29,30,31" = 31 o fine mese, come fa l'app
+                w == null -> "BYMONTHDAY=${(28..d).joinToString(",")};BYSETPOS=-1"
+                // lunedì più vicino al 14 = il lunedì tra l'11 e il 17
+                !alarm.lastDayOfMonth && d in 4..25 -> "BYDAY=${w.icalCode()};BYMONTHDAY=${(d - 3..d + 3).joinToString(",")}"
+                else -> null // può cadere nel mese accanto: eventi singoli
+            }
+            byDay?.let { "FREQ=MONTHLY;INTERVAL=${alarm.intervalMonths.coerceAtLeast(1)};$it" }
         }
         alarm.type == AlarmType.CLASSIC && alarm.days.isNotEmpty() ->
             "FREQ=WEEKLY;BYDAY=" + alarm.days.sorted().joinToString(",") { it.icalCode() }

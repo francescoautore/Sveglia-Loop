@@ -61,13 +61,27 @@ object CalendarSync {
             .map { it.first }
     }
 
-    /** Crea l'evento per la sveglia e ne restituisce l'id. */
-    fun insert(context: Context, alarm: Alarm, calendarId: Long): Long? {
-        if (!hasPermission(context)) return null
+    /** Quante date creare quando la ricorrenza non si può scrivere come regola. */
+    private const val SERIES_COUNT = 24
+
+    /**
+     * Crea l'evento (ricorrente se possibile) e ne restituisce gli id. Se la ricorrenza non è
+     * esprimibile come regola (es. "il lunedì più vicino al 31"), crea le prossime 24 date.
+     */
+    fun insert(context: Context, alarm: Alarm, calendarId: Long): List<Long> {
+        if (!hasPermission(context)) return emptyList()
         val zone = ZoneId.systemDefault()
-        val first = Recurrence.firstOccurrence(alarm, LocalDateTime.now(zone)) ?: return null
-        val start = first.atZone(zone).toInstant().toEpochMilli()
+        val first = Recurrence.firstOccurrence(alarm, LocalDateTime.now(zone)) ?: return emptyList()
         val rrule = Recurrence.rrule(alarm)
+        if (rrule != null || !alarm.isRepeating) {
+            return listOfNotNull(insertOne(context, alarm, calendarId, first.atZone(zone).toInstant().toEpochMilli(), rrule))
+        }
+        return Recurrence.upcoming(alarm, first.minusSeconds(1), SERIES_COUNT).mapNotNull {
+            insertOne(context, alarm, calendarId, it.atZone(zone).toInstant().toEpochMilli(), null)
+        }
+    }
+
+    private fun insertOne(context: Context, alarm: Alarm, calendarId: Long, start: Long, rrule: String?): Long? {
         val values = ContentValues().apply {
             put(Events.CALENDAR_ID, calendarId)
             put(Events.TITLE, "⏰ " + alarm.label.ifBlank { "Sveglia" })
@@ -77,7 +91,7 @@ object CalendarSync {
                     .filter { it.isNotEmpty() }.joinToString("\n\n"),
             )
             put(Events.DTSTART, start)
-            put(Events.EVENT_TIMEZONE, zone.id)
+            put(Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
             put(Events.HAS_ALARM, 1)
             if (rrule != null) {
                 put(Events.RRULE, rrule)

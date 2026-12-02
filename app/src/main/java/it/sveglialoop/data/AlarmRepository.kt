@@ -85,6 +85,9 @@ object AlarmRepository {
         put("syncCalendar", syncCalendar)
         put("calendarId", calendarId)
         put("calendarEventId", calendarEventId)
+        put("calendarExtraIds", JSONArray(calendarExtraIds))
+        put("lastDayOfMonth", lastDayOfMonth)
+        put("nearestWeekday", nearestWeekday?.value)
         put("snoozeUntil", snoozeUntil)
         put("lat", lat)
         put("lng", lng)
@@ -132,6 +135,9 @@ object AlarmRepository {
             syncCalendar = optBoolean("syncCalendar", false),
             calendarId = optLongOrNull("calendarId"),
             calendarEventId = optLongOrNull("calendarEventId"),
+            calendarExtraIds = (optJSONArray("calendarExtraIds") ?: JSONArray()).let { arr -> (0 until arr.length()).map { arr.getLong(it) } },
+            lastDayOfMonth = optBoolean("lastDayOfMonth", false),
+            nearestWeekday = if (isNull("nearestWeekday")) null else DayOfWeek.of(optInt("nearestWeekday")),
             snoozeUntil = optLongOrNull("snoozeUntil"),
             lat = if (isNull("lat")) null else optDouble("lat"),
             lng = if (isNull("lng")) null else optDouble("lng"),

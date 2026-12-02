@@ -205,6 +205,10 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
                     DateTimeRow("Giorno e ora", draft, onDate = { draft = draft.copy(date = it) }) { h, m ->
                         draft = draft.copy(hour = h, minute = m)
                     }
+                    DayOptions(draft, showLastDaySwitch = true) { draft = it }
+                    if (draft.lastDayOfMonth || draft.nearestWeekday != null) {
+                        Text(Describe.dateText(draft), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
 
                 AlarmType.MONTHLY -> {
@@ -214,8 +218,15 @@ fun EditAlarmScreen(initial: Alarm, onDone: () -> Unit) {
                         onDate = { draft = draft.copy(date = it, dayOfMonth = it.dayOfMonth) },
                     ) { h, m -> draft = draft.copy(hour = h, minute = m) }
                     Stepper("Ogni quanti mesi", draft.intervalMonths, 1..120) { draft = draft.copy(intervalMonths = it) }
-                    Stepper("Giorno del mese", draft.dayOfMonth, 1..31) { draft = draft.copy(dayOfMonth = it) }
-                    if (draft.dayOfMonth > 28) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Ultimo giorno del mese", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Switch(checked = draft.lastDayOfMonth, onCheckedChange = { draft = draft.copy(lastDayOfMonth = it) })
+                    }
+                    if (!draft.lastDayOfMonth) {
+                        Stepper("Giorno del mese", draft.dayOfMonth, 1..31) { draft = draft.copy(dayOfMonth = it) }
+                    }
+                    DayOptions(draft, showLastDaySwitch = false) { draft = it }
+                    if (!draft.lastDayOfMonth && draft.dayOfMonth > 28) {
                         Text(
                             "Nei mesi più corti suonerà l'ultimo giorno del mese.",
                             style = MaterialTheme.typography.bodySmall,
@@ -356,15 +367,16 @@ private fun previewAlarm(a: Alarm): Alarm {
 private fun validate(a: Alarm): String? = when (a.type) {
     AlarmType.DATE ->
         if (a.date == null) "Scegli il giorno della sveglia."
-        else if (!a.date.atTime(a.hour, a.minute).isAfter(LocalDateTime.now())) "La data e l'ora devono essere nel futuro."
+        else if (Recurrence.effectiveDate(a)?.atTime(a.hour, a.minute)?.isAfter(LocalDateTime.now()) != true)
+            "La data e l'ora devono essere nel futuro."
         else null
     AlarmType.MONTHLY -> if (a.date == null) "Scegli la data di inizio." else null
     AlarmType.CLASSIC -> null
     AlarmType.LOCATION -> when {
         a.lat == null || a.lng == null -> "Scegli il luogo: cerca un indirizzo o usa la tua posizione."
         a.locDayRule == LocDayRule.WEEKDAYS && a.days.isEmpty() -> "Scegli almeno un giorno della settimana."
-        a.locDayRule == LocDayRule.MONTH_DAYS && a.locMonthDays.isEmpty() -> "Scegli almeno un giorno del mese."
-        a.locDayRule == LocDayRule.DATE && (a.date == null || a.date.isBefore(LocalDate.now())) -> "Scegli una data da oggi in poi."
+        a.locDayRule == LocDayRule.MONTH_DAYS && a.locMonthDays.isEmpty() && !a.lastDayOfMonth -> "Scegli almeno un giorno del mese."
+        a.locDayRule == LocDayRule.DATE && Recurrence.effectiveDate(a)?.isBefore(LocalDate.now()) != false -> "Scegli una data da oggi in poi."
         !LocationSchedule.isAllDay(a) && a.windowEnd <= a.windowStart -> "L'orario di fine deve essere dopo quello di inizio."
         else -> null
     }

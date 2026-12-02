@@ -32,12 +32,13 @@ object AlarmActions {
         // Sveglia a luogo appena salvata/attivata: se sei già nella zona deve poter suonare.
         if (alarm.type == AlarmType.LOCATION) alarm = alarm.copy(locInside = false, locError = null)
         val old = alarm.id.takeIf { it != 0 }?.let { AlarmRepository.get(it) }
-        old?.calendarEventId?.let { CalendarSync.delete(context, it) }
-        alarm = alarm.copy(calendarEventId = null)
+        old?.let { o -> (listOfNotNull(o.calendarEventId) + o.calendarExtraIds).forEach { CalendarSync.delete(context, it) } }
+        alarm = alarm.copy(calendarEventId = null, calendarExtraIds = emptyList())
         if (alarm.syncCalendar && alarm.enabled && alarm.type != AlarmType.LOCATION) {
             val calId = alarm.calendarId ?: CalendarSync.calendars(context).firstOrNull()?.id
             if (calId != null) {
-                alarm = alarm.copy(calendarId = calId, calendarEventId = CalendarSync.insert(context, alarm, calId))
+                val ids = CalendarSync.insert(context, alarm, calId)
+                alarm = alarm.copy(calendarId = calId, calendarEventId = ids.firstOrNull(), calendarExtraIds = ids.drop(1))
             }
         }
         val saved = AlarmRepository.upsert(alarm)
@@ -58,7 +59,7 @@ object AlarmActions {
         AlarmScheduler.cancel(context, id)
         GeofenceManager.remove(context, id)
         AlarmScheduler.cancelCheck(context, id)
-        alarm.calendarEventId?.let { CalendarSync.delete(context, it) }
+        (listOfNotNull(alarm.calendarEventId) + alarm.calendarExtraIds).forEach { CalendarSync.delete(context, it) }
         AlarmRepository.delete(id)
     }
 

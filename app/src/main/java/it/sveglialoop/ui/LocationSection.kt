@@ -288,16 +288,24 @@ private fun ScheduleSection(draft: Alarm, onChange: (Alarm) -> Unit) {
                     )
                 }
             }
-            LocDayRule.MONTH_DAYS -> FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                (1..31).forEach { n ->
+            LocDayRule.MONTH_DAYS -> {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (1..31).forEach { n ->
+                        FilterChip(
+                            selected = n in draft.locMonthDays,
+                            onClick = {
+                                onChange(draft.copy(locMonthDays = if (n in draft.locMonthDays) draft.locMonthDays - n else draft.locMonthDays + n))
+                            },
+                            label = { Text("$n") },
+                        )
+                    }
                     FilterChip(
-                        selected = n in draft.locMonthDays,
-                        onClick = {
-                            onChange(draft.copy(locMonthDays = if (n in draft.locMonthDays) draft.locMonthDays - n else draft.locMonthDays + n))
-                        },
-                        label = { Text("$n") },
+                        selected = draft.lastDayOfMonth,
+                        onClick = { onChange(draft.copy(lastDayOfMonth = !draft.lastDayOfMonth)) },
+                        label = { Text("Ultimo giorno") },
                     )
                 }
+                DayOptions(draft, showLastDaySwitch = false, onChange = onChange)
             }
             LocDayRule.DATE -> OutlinedButton(onClick = {
                 val d = draft.date ?: LocalDate.now()
@@ -305,6 +313,12 @@ private fun ScheduleSection(draft: Alarm, onChange: (Alarm) -> Unit) {
                     .apply { datePicker.minDate = System.currentTimeMillis() - 1000 }
                     .show()
             }) { Text(draft.date?.format(Describe.dateFmt) ?: "Scegli data") }
+        }
+        if (draft.locDayRule == LocDayRule.DATE) {
+            DayOptions(draft, showLastDaySwitch = true, onChange = onChange)
+            if (draft.lastDayOfMonth || draft.nearestWeekday != null) {
+                Text(Describe.dateText(draft), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
         }
 
         // Orari

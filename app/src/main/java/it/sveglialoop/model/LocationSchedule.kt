@@ -3,6 +3,7 @@ package it.sveglialoop.model
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 
 /** Calcolo di giorni, fascia oraria e controlli delle sveglie a luogo (logica pura, testabile). */
 object LocationSchedule {
@@ -11,11 +12,16 @@ object LocationSchedule {
     fun dayMatches(a: Alarm, d: LocalDate): Boolean = when (a.locDayRule) {
         LocDayRule.ALWAYS -> true
         LocDayRule.WEEKDAYS -> d.dayOfWeek in a.days
-        LocDayRule.MONTH_DAYS ->
-            d.dayOfMonth in a.locMonthDays ||
+        LocDayRule.MONTH_DAYS -> {
+            // Giorni attivi del mese di d e dei mesi accanto (il "più vicino" può cambiare mese).
+            val ym = YearMonth.from(d)
+            listOf(ym.minusMonths(1), ym, ym.plusMonths(1)).any { m ->
                 // il 31 (o 30, 29) nei mesi più corti vale l'ultimo giorno del mese
-                (d.dayOfMonth == d.lengthOfMonth() && a.locMonthDays.any { it > d.lengthOfMonth() })
-        LocDayRule.DATE -> a.date == d
+                a.locMonthDays.any { Recurrence.monthlyDate(m, it, false, a.nearestWeekday) == d } ||
+                    (a.lastDayOfMonth && Recurrence.monthlyDate(m, 31, true, a.nearestWeekday) == d)
+            }
+        }
+        LocDayRule.DATE -> Recurrence.effectiveDate(a) == d
     }
 
     private fun minuteOf(t: LocalTime) = t.hour * 60 + t.minute
@@ -40,7 +46,7 @@ object LocationSchedule {
         val times = checkTimes(a, a.intervalMinutes)
         var d = after.toLocalDate()
         if (a.locDayRule == LocDayRule.DATE) {
-            val date = a.date ?: return null
+            val date = Recurrence.effectiveDate(a) ?: return null
             if (date.isBefore(d)) return null
             d = date
         }
